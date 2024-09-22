@@ -1,0 +1,13 @@
+[package]
+name = "mycraft"
+version = "0.1.0"
+edition = "2021"
+publish = ["phylum"]
+
+[dependencies]
+bytemuck = { version = "1.18.0", registry = "phylum", features = ["derive"] }
+env_logger = { version = "0.11.5", registry = "phylum" }
+log = { version = "0.4.22", registry = "phylum" }
+tokio = { version = "1.40.0", registry = "phylum", features = ["full"] }
+wgpu = { version = "22.0", registry = "phylum" }
+winit = { version = "0.29", registry = "phylum" }
