@@ -11,7 +11,7 @@ struct Engine<'a> {
     config: wgpu::SurfaceConfiguration,
     size: winit::dpi::PhysicalSize<u32>,
     render_pipeline: wgpu::RenderPipeline,
-    vertex_buffer: wgpu::Buffer,
+    vertex_buffers: Vec<VertexBuffer>,
 
     // The window must be declared after the surface so
     // it gets dropped after it as the surface contains
@@ -31,6 +31,12 @@ struct Engine<'a> {
 struct Vertex {
     position: [f32; 3],
     color: [f32; 3],
+}
+
+/// A vertex buffer handle that tracks the count of vertices currently in the buffer.
+struct VertexBuffer {
+    buffer: wgpu::Buffer,
+    count: u32,
 }
 
 impl<'a> Engine<'a> {
@@ -103,14 +109,6 @@ impl<'a> Engine<'a> {
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
 
-        // Create the vertex buffer.
-        let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Vertex Buffer"),
-            size: (std::mem::size_of::<Vertex>() * 65536) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
         let vertex_buffer_layout = wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<Vertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
@@ -178,27 +176,60 @@ impl<'a> Engine<'a> {
             cache: None,
         });
 
-        Self { surface, device, queue, config, size, render_pipeline, vertex_buffer, window }
+        Self {
+            surface,
+            device,
+            queue,
+            config,
+            size,
+            render_pipeline,
+            vertex_buffers: Vec::new(),
+            window,
+        }
     }
 
     /// This is a temporary method that fills the vertex buffer with the test
     /// geometry.
     fn initialize_geometry(&mut self) {
+        let vertex_buffer1 = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Vertex Buffer 1"),
+            size: (std::mem::size_of::<Vertex>() * 65536) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let vertex_buffer2 = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Vertex Buffer 2"),
+            size: (std::mem::size_of::<Vertex>() * 65536) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
         self.queue.write_buffer(
-            &self.vertex_buffer,
+            &vertex_buffer1,
             0,
             bytemuck::cast_slice(&[
                 // Triangle 1
                 Vertex { position: [-0.5, -0.5, 0.0], color: [1.0, 1.0, 1.0] },
                 Vertex { position: [-0.1, -0.5, 0.0], color: [1.0, 1.0, 1.0] },
                 Vertex { position: [-0.3, 0.5, 0.0], color: [1.0, 1.0, 1.0] },
+            ]),
+        );
+
+        self.queue.write_buffer(
+            &vertex_buffer2,
+            0,
+            bytemuck::cast_slice(&[
                 // Triangle 2
                 Vertex { position: [0.5, 0.5, 0.0], color: [1.0, 0.0, 1.0] },
                 Vertex { position: [-0.5, 0.5, 0.0], color: [1.0, 0.0, 1.0] },
                 Vertex { position: [0.0, -0.5, 0.0], color: [1.0, 0.0, 1.0] },
             ]),
         );
+
         self.queue.submit([]);
+        self.vertex_buffers.push(VertexBuffer { buffer: vertex_buffer1, count: 3 });
+        self.vertex_buffers.push(VertexBuffer { buffer: vertex_buffer2, count: 3 });
     }
 
     /// Return a reference to the underlying [`Window`].
@@ -249,8 +280,11 @@ impl<'a> Engine<'a> {
                 timestamp_writes: None,
             });
             render_pass.set_pipeline(&self.render_pipeline);
-            render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            render_pass.draw(0..6, 0..1);
+
+            for buffer in self.vertex_buffers.iter() {
+                render_pass.set_vertex_buffer(0, buffer.buffer.slice(..));
+                render_pass.draw(0..buffer.count, 0..1);
+            }
         }
 
         self.queue.submit(std::iter::once(encoder.finish()));
