@@ -3,6 +3,39 @@ use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowBuilder};
 
+const CUBE_VERTICES: &[Vertex] = &[
+    // Front Face
+    Vertex { position: [-0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [-0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    // Back Face
+    Vertex { position: [-0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    // Left Face
+    Vertex { position: [-0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [-0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [-0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    // Right Face
+    Vertex { position: [0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    // Top Face
+    Vertex { position: [-0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    // Bottom Face
+    Vertex { position: [-0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [-0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
+];
+
 /// The state of the game engine and its various components.
 struct Engine<'a> {
     surface: wgpu::Surface<'a>,
@@ -160,7 +193,7 @@ impl<'a> Engine<'a> {
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleList,
                 strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
+                front_face: wgpu::FrontFace::Cw,
                 cull_mode: Some(wgpu::Face::Back),
                 polygon_mode: wgpu::PolygonMode::Fill,
                 unclipped_depth: false,
@@ -191,45 +224,21 @@ impl<'a> Engine<'a> {
     /// This is a temporary method that fills the vertex buffer with the test
     /// geometry.
     fn initialize_geometry(&mut self) {
-        let vertex_buffer1 = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Vertex Buffer 1"),
-            size: (std::mem::size_of::<Vertex>() * 65536) as u64,
+        /// The maximum capacity of vertex buffers, in bytes.
+        const BUFFER_SIZE: usize = 65536;
+
+        let vertex_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Vertex Buffer"),
+            size: (std::mem::size_of::<Vertex>() * BUFFER_SIZE) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
 
-        let vertex_buffer2 = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Vertex Buffer 2"),
-            size: (std::mem::size_of::<Vertex>() * 65536) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        self.queue.write_buffer(
-            &vertex_buffer1,
-            0,
-            bytemuck::cast_slice(&[
-                // Triangle 1
-                Vertex { position: [-0.5, -0.5, 0.0], color: [1.0, 1.0, 1.0] },
-                Vertex { position: [-0.1, -0.5, 0.0], color: [1.0, 1.0, 1.0] },
-                Vertex { position: [-0.3, 0.5, 0.0], color: [1.0, 1.0, 1.0] },
-            ]),
-        );
-
-        self.queue.write_buffer(
-            &vertex_buffer2,
-            0,
-            bytemuck::cast_slice(&[
-                // Triangle 2
-                Vertex { position: [0.5, 0.5, 0.0], color: [1.0, 0.0, 1.0] },
-                Vertex { position: [-0.5, 0.5, 0.0], color: [1.0, 0.0, 1.0] },
-                Vertex { position: [0.0, -0.5, 0.0], color: [1.0, 0.0, 1.0] },
-            ]),
-        );
-
+        self.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&CUBE_VERTICES));
         self.queue.submit([]);
-        self.vertex_buffers.push(VertexBuffer { buffer: vertex_buffer1, count: 3 });
-        self.vertex_buffers.push(VertexBuffer { buffer: vertex_buffer2, count: 3 });
+
+        self.vertex_buffers
+            .push(VertexBuffer { buffer: vertex_buffer, count: CUBE_VERTICES.len() as u32 });
     }
 
     /// Return a reference to the underlying [`Window`].
