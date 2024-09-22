@@ -3,7 +3,8 @@ use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowBuilder};
 
-struct State<'a> {
+/// The state of the game engine and its various components.
+struct Engine<'a> {
     surface: wgpu::Surface<'a>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -11,12 +12,20 @@ struct State<'a> {
     size: winit::dpi::PhysicalSize<u32>,
     render_pipeline: wgpu::RenderPipeline,
     vertex_buffer: wgpu::Buffer,
+
     // The window must be declared after the surface so
     // it gets dropped after it as the surface contains
     // unsafe references to the window's resources.
     window: &'a Window,
 }
 
+/// A vertex buffer entry.
+///
+/// This struct is the "triangle list" primitive that is used in the index
+/// buffers in the engine.
+///
+/// You can write a slice of these to a vertex buffer by using
+/// `bytemuck::cast_slice`.
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 struct Vertex {
@@ -24,8 +33,9 @@ struct Vertex {
     color: [f32; 3],
 }
 
-impl<'a> State<'a> {
-    async fn new(window: &'a Window) -> State<'a> {
+impl<'a> Engine<'a> {
+    /// Initialize the engine.
+    async fn new(window: &'a Window) -> Self {
         let size = window.inner_size();
 
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -33,8 +43,10 @@ impl<'a> State<'a> {
             ..Default::default()
         });
 
+        // Create the surface, which is what we will render to.
         let surface = instance.create_surface(window).unwrap();
 
+        // Request an adapter, which is a handle to the GPU.
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::default(),
@@ -44,6 +56,13 @@ impl<'a> State<'a> {
             .await
             .unwrap();
 
+        // Request a device, which is an open connection to the GPU.
+        //
+        // This connection is used to create resources such as vertex buffers, shaders,
+        // pipelines, etc.
+        //
+        // This function also returns a handle to the command queue, which is used to
+        // execute various mutative operations on the GPU.
         let (device, queue) = adapter
             .request_device(
                 &wgpu::DeviceDescriptor {
@@ -56,6 +75,8 @@ impl<'a> State<'a> {
             )
             .await
             .unwrap();
+
+        // Configure the surface.
 
         let surface_caps = surface.get_capabilities(&adapter);
         let surface_format = surface_caps
@@ -76,51 +97,19 @@ impl<'a> State<'a> {
             view_formats: vec![],
         };
 
+        // Create our all-in-one shader module.
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Shader"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
 
+        // Create the vertex buffer.
         let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Vertex Buffer"),
             size: (std::mem::size_of::<Vertex>() * 65536) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-
-        queue.write_buffer(
-            &vertex_buffer,
-            0,
-            bytemuck::cast_slice(&[
-                // Triangle 1
-                Vertex {
-                    position: [-0.5, -0.5, 0.0],
-                    color: [1.0, 1.0, 1.0],
-                },
-                Vertex {
-                    position: [-0.1, -0.5, 0.0],
-                    color: [1.0, 1.0, 1.0],
-                },
-                Vertex {
-                    position: [-0.3, 0.5, 0.0],
-                    color: [1.0, 1.0, 1.0],
-                },
-                // Triangle 2
-                Vertex {
-                    position: [0.5, 0.5, 0.0],
-                    color: [1.0, 0.0, 1.0],
-                },
-                Vertex {
-                    position: [-0.5, 0.5, 2.0],
-                    color: [1.0, 0.0, 1.0],
-                },
-                Vertex {
-                    position: [0.0, -0.5, 0.0],
-                    color: [1.0, 0.0, 1.0],
-                },
-            ]),
-        );
-        queue.submit([]);
 
         let vertex_buffer_layout = wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<Vertex>() as u64,
@@ -138,6 +127,8 @@ impl<'a> State<'a> {
                 },
             ],
         };
+
+        // Create the render pipeline.
 
         let render_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -173,12 +164,8 @@ impl<'a> State<'a> {
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
                 cull_mode: Some(wgpu::Face::Back),
-                // Setting this to anything other than Fill requires Features::POLYGON_MODE_LINE
-                // or Features::POLYGON_MODE_POINT
                 polygon_mode: wgpu::PolygonMode::Fill,
-                // Requires Features::DEPTH_CLIP_CONTROL
                 unclipped_depth: false,
-                // Requires Features::CONSERVATIVE_RASTERIZATION
                 conservative: false,
             },
             depth_stencil: None,
@@ -187,30 +174,40 @@ impl<'a> State<'a> {
                 mask: !0,
                 alpha_to_coverage_enabled: false,
             },
-            // If the pipeline will be used with a multiview render pass, this
-            // indicates how many array layers the attachments will have.
             multiview: None,
-            // Useful for optimizing shader compilation on Android
             cache: None,
         });
 
-        Self {
-            surface,
-            device,
-            queue,
-            config,
-            size,
-            render_pipeline,
-            vertex_buffer,
-            window,
-        }
+        Self { surface, device, queue, config, size, render_pipeline, vertex_buffer, window }
     }
 
+    /// This is a temporary method that fills the vertex buffer with the test
+    /// geometry.
+    fn initialize_geometry(&mut self) {
+        self.queue.write_buffer(
+            &self.vertex_buffer,
+            0,
+            bytemuck::cast_slice(&[
+                // Triangle 1
+                Vertex { position: [-0.5, -0.5, 0.0], color: [1.0, 1.0, 1.0] },
+                Vertex { position: [-0.1, -0.5, 0.0], color: [1.0, 1.0, 1.0] },
+                Vertex { position: [-0.3, 0.5, 0.0], color: [1.0, 1.0, 1.0] },
+                // Triangle 2
+                Vertex { position: [0.5, 0.5, 0.0], color: [1.0, 0.0, 1.0] },
+                Vertex { position: [-0.5, 0.5, 0.0], color: [1.0, 0.0, 1.0] },
+                Vertex { position: [0.0, -0.5, 0.0], color: [1.0, 0.0, 1.0] },
+            ]),
+        );
+        self.queue.submit([]);
+    }
+
+    /// Return a reference to the underlying [`Window`].
     fn window(&self) -> &Window {
         &self.window
     }
 
-    pub fn resize(&mut self, new_size: winit::dpi::PhysicalSize<u32>) {
+    /// Handle a resize of the window.
+    fn resize(&mut self, new_size: winit::dpi::PhysicalSize<u32>) {
         if new_size.width > 0 && new_size.height > 0 {
             self.size = new_size;
             self.config.width = new_size.width;
@@ -219,23 +216,22 @@ impl<'a> State<'a> {
         }
     }
 
+    /// Handle an input event.
     fn input(&mut self, _event: &WindowEvent) -> bool {
         false
     }
 
+    /// Tick the engine.
     fn update(&mut self) {}
 
+    /// Render to the screen.
     fn render(&mut self) -> Result<(), wgpu::SurfaceError> {
         let output = self.surface.get_current_texture()?;
-        let view = output
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
+        let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Render Encoder"),
-            });
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("Render Encoder"),
+        });
 
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -244,12 +240,7 @@ impl<'a> State<'a> {
                     view: &view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.0,
-                            g: 0.0,
-                            b: 0.0,
-                            a: 1.0,
-                        }),
+                        load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -273,22 +264,20 @@ impl<'a> State<'a> {
 async fn main() {
     env_logger::init();
     let event_loop = EventLoop::new().unwrap();
-    let window = WindowBuilder::new()
-        .with_title("my-craft")
-        .build(&event_loop)
-        .unwrap();
+    let window = WindowBuilder::new().with_title("my-craft").build(&event_loop).unwrap();
 
-    let mut state = State::new(&window).await;
+    let mut engine = Engine::new(&window).await;
+    engine.initialize_geometry();
+
     let mut surface_configured = false;
 
     event_loop
         .run(move |event, control_flow| {
             match event {
-                Event::WindowEvent {
-                    ref event,
-                    window_id,
-                } if window_id == state.window().id() => {
-                    if !state.input(event) {
+                Event::WindowEvent { ref event, window_id }
+                    if window_id == engine.window().id() =>
+                {
+                    if !engine.input(event) {
                         match event {
                             WindowEvent::CloseRequested
                             | WindowEvent::KeyboardInput {
@@ -303,40 +292,39 @@ async fn main() {
                             WindowEvent::Resized(physical_size) => {
                                 log::info!("physical_size: {physical_size:?}");
                                 surface_configured = true;
-                                state.resize(*physical_size);
-                            }
+                                engine.resize(*physical_size);
+                            },
                             WindowEvent::RedrawRequested => {
                                 // This tells winit that we want another frame after this one
-                                state.window().request_redraw();
+                                engine.window().request_redraw();
 
                                 if !surface_configured {
                                     return;
                                 }
 
-                                state.update();
-                                match state.render() {
-                                    Ok(_) => {}
+                                engine.update();
+                                match engine.render() {
+                                    Ok(_) => {},
                                     // Reconfigure the surface if it's lost or outdated
                                     Err(
                                         wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated,
-                                    ) => state.resize(state.size),
+                                    ) => engine.resize(engine.size),
                                     // The system is out of memory, we should probably quit
                                     Err(wgpu::SurfaceError::OutOfMemory) => {
                                         log::error!("OutOfMemory");
                                         control_flow.exit();
-                                    }
-
+                                    },
                                     // This happens when the a frame takes too long to present
                                     Err(wgpu::SurfaceError::Timeout) => {
                                         log::warn!("Surface timeout")
-                                    }
+                                    },
                                 }
-                            }
-                            _ => {}
+                            },
+                            _ => {},
                         }
                     }
-                }
-                _ => {}
+                },
+                _ => {},
             }
         })
         .unwrap();
