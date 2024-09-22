@@ -88,6 +88,40 @@ impl<'a> State<'a> {
             mapped_at_creation: false,
         });
 
+        queue.write_buffer(
+            &vertex_buffer,
+            0,
+            bytemuck::cast_slice(&[
+                // Triangle 1
+                Vertex {
+                    position: [-0.5, -0.5, 0.0],
+                    color: [1.0, 1.0, 1.0],
+                },
+                Vertex {
+                    position: [-0.1, -0.5, 0.0],
+                    color: [1.0, 1.0, 1.0],
+                },
+                Vertex {
+                    position: [-0.3, 0.5, 0.0],
+                    color: [1.0, 1.0, 1.0],
+                },
+                // Triangle 2
+                Vertex {
+                    position: [0.5, 0.5, 0.0],
+                    color: [1.0, 0.0, 1.0],
+                },
+                Vertex {
+                    position: [-0.5, 0.5, 2.0],
+                    color: [1.0, 0.0, 1.0],
+                },
+                Vertex {
+                    position: [0.0, -0.5, 0.0],
+                    color: [1.0, 0.0, 1.0],
+                },
+            ]),
+        );
+        queue.submit([]);
+
         let vertex_buffer_layout = wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<Vertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
@@ -189,41 +223,7 @@ impl<'a> State<'a> {
         false
     }
 
-    fn update(&mut self) {
-        self.queue.write_buffer(
-            &self.vertex_buffer,
-            0,
-            bytemuck::cast_slice(&[
-                // Triangle 1
-                Vertex {
-                    position: [-0.5, -0.5, 0.0],
-                    color: [1.0, 1.0, 1.0],
-                },
-                Vertex {
-                    position: [-0.1, -0.5, 0.0],
-                    color: [1.0, 1.0, 1.0],
-                },
-                Vertex {
-                    position: [-0.3, 0.5, 0.0],
-                    color: [1.0, 1.0, 1.0],
-                },
-                // Triangle 2
-                Vertex {
-                    position: [0.5, 0.5, 0.0],
-                    color: [1.0, 0.0, 1.0],
-                },
-                Vertex {
-                    position: [-0.5, 0.5, 2.0],
-                    color: [1.0, 0.0, 1.0],
-                },
-                Vertex {
-                    position: [0.0, -0.5, 0.0],
-                    color: [1.0, 0.0, 1.0],
-                },
-            ]),
-        );
-        self.queue.submit([]);
-    }
+    fn update(&mut self) {}
 
     fn render(&mut self) -> Result<(), wgpu::SurfaceError> {
         let output = self.surface.get_current_texture()?;
