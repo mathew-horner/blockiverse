@@ -59,7 +59,6 @@ pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::new(
 
 struct Camera {
     eye: cgmath::Point3<f32>,
-    target: cgmath::Point3<f32>,
     up: cgmath::Vector3<f32>,
     aspect: f32,
     fovy: f32,
@@ -69,9 +68,15 @@ struct Camera {
 
 impl Camera {
     fn build_view_projection_matrix(&self) -> cgmath::Matrix4<f32> {
-        let view = cgmath::Matrix4::look_at_rh(self.eye, self.target, self.up);
+        let view = cgmath::Matrix4::look_at_rh(self.eye, self.target(), self.up);
         let proj = cgmath::perspective(cgmath::Deg(self.fovy), self.aspect, self.znear, self.zfar);
         proj * view
+    }
+
+    fn target(&self) -> cgmath::Point3<f32> {
+        let mut target = self.eye.clone();
+        target.z -= 1.0;
+        target
     }
 }
 
@@ -123,11 +128,11 @@ impl CameraController {
             } => {
                 let is_pressed = *state == ElementState::Pressed;
                 match keycode {
-                    KeyCode::Space => {
+                    KeyCode::KeyQ => {
                         self.is_up_pressed = is_pressed;
                         true
                     },
-                    KeyCode::ShiftLeft => {
+                    KeyCode::KeyZ => {
                         self.is_down_pressed = is_pressed;
                         true
                     },
@@ -155,35 +160,26 @@ impl CameraController {
     }
 
     fn update_camera(&self, camera: &mut Camera) {
-        use cgmath::InnerSpace;
-        let forward = camera.target - camera.eye;
-        let forward_norm = forward.normalize();
-        let forward_mag = forward.magnitude();
-
-        // Prevents glitching when camera gets too close to the
-        // center of the scene.
-        if self.is_forward_pressed && forward_mag > self.speed {
-            camera.eye += forward_norm * self.speed;
+        let mut eye = camera.eye.clone();
+        if self.is_forward_pressed {
+            eye.z -= 1.0 * self.speed;
         }
         if self.is_backward_pressed {
-            camera.eye -= forward_norm * self.speed;
-        }
-
-        let right = forward_norm.cross(camera.up);
-
-        // Redo radius calc in case the up/ down is pressed.
-        let forward = camera.target - camera.eye;
-        let forward_mag = forward.magnitude();
-
-        if self.is_right_pressed {
-            // Rescale the distance between the target and eye so
-            // that it doesn't change. The eye therefore still
-            // lies on the circle made by the target and eye.
-            camera.eye = camera.target - (forward + right * self.speed).normalize() * forward_mag;
+            eye.z += 1.0 * self.speed;
         }
         if self.is_left_pressed {
-            camera.eye = camera.target - (forward - right * self.speed).normalize() * forward_mag;
+            eye.x -= 1.0 * self.speed;
         }
+        if self.is_right_pressed {
+            eye.x += 1.0 * self.speed;
+        }
+        if self.is_up_pressed {
+            eye.y += 1.0 * self.speed;
+        }
+        if self.is_down_pressed {
+            eye.y -= 1.0 * self.speed;
+        }
+        camera.eye = eye;
     }
 }
 
@@ -297,7 +293,6 @@ impl<'a> Engine<'a> {
 
         let camera = Camera {
             eye: (0.0, 1.0, 2.0).into(),
-            target: (0.0, 0.0, 0.0).into(),
             up: cgmath::Vector3::unit_y(),
             aspect: config.width as f32 / config.height as f32,
             fovy: 45.0,
