@@ -335,23 +335,37 @@ struct World {
 
 impl World {
     fn empty() -> Self {
-        Self {
-            chunks: (0..WORLD_CHUNK_LENGTH)
-                .map(|_| {
-                    (0..WORLD_CHUNK_HEIGHT)
-                        .map(|_| (0..WORLD_CHUNK_WIDTH).map(|_| Chunk::default()).collect())
-                        .collect()
-                })
-                .collect(),
-        }
+        let mut id = 0;
+        let chunks = (0..WORLD_CHUNK_LENGTH)
+            .map(|_| {
+                (0..WORLD_CHUNK_HEIGHT)
+                    .map(|_| {
+                        (0..WORLD_CHUNK_WIDTH)
+                            .map(|_| {
+                                id += 1;
+                                Chunk::new(id)
+                            })
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
+
+        Self { chunks }
     }
 }
 
 const CHUNK_SIZE: usize = 16;
 
-#[derive(Default)]
 struct Chunk {
+    id: u32,
     data: [[[Option<Block>; CHUNK_SIZE]; CHUNK_SIZE]; CHUNK_SIZE],
+}
+
+impl Chunk {
+    fn new(id: u32) -> Self {
+        Self { id, data: Default::default() }
+    }
 }
 
 enum Block {
@@ -368,9 +382,7 @@ impl Block {
     }
 }
 
-// TEMP: This is a temporary method that fills the vertex buffer with the test
-// geometry.
-fn initialize_geometry(engine: &mut Engine, world: &World) {
+fn load_world(engine: &mut Engine, world: &World) {
     const VERTEX_BUFFER_CAPACITY: usize = 65536;
 
     for (chunk_z_offset, a) in world.chunks.iter().enumerate() {
@@ -407,9 +419,11 @@ fn initialize_geometry(engine: &mut Engine, world: &World) {
                 engine.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
                 engine.queue.submit([]);
 
-                engine
-                    .vertex_buffers
-                    .push(VertexBuffer { buffer: vertex_buffer, count: vertices.len() as u32 });
+                engine.vertex_buffers.push(VertexBuffer {
+                    buffer: vertex_buffer,
+                    chunk_id: chunk.id,
+                    count: vertices.len() as u32,
+                });
             }
         }
     }
@@ -428,7 +442,7 @@ async fn main() {
     world.chunks[0][0][0].data[0][1][1] = Some(Block::Dirt);
     world.chunks[0][0][0].data[1][0][0] = Some(Block::Dirt);
 
-    initialize_geometry(&mut engine, &world);
+    load_world(&mut engine, &world);
 
     let mut surface_configured = false;
 

@@ -35,6 +35,7 @@ impl Vertex {
 
 pub struct VertexBuffer {
     pub buffer: wgpu::Buffer,
+    pub chunk_id: u32,
 
     /// The number of [`Vertex`] objects that are currently in the buffer.
     ///
