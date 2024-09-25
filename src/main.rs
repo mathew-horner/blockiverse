@@ -13,7 +13,13 @@ mod world;
 
 /// Generate a world that is simply flat grass across the plane where y = 0.
 fn flat_grassy_world(world: &mut World) {
-    for chunk in world.chunks.iter_mut().map(|a| a.get_mut(0).unwrap()).flat_map(|b| b.iter_mut()) {
+    let chunks = world
+        .chunks
+        .iter_mut()
+        .map(|yx_plane| yx_plane.get_mut(0).unwrap())
+        .flat_map(|x_row| x_row.iter_mut());
+
+    for chunk in chunks {
         for x in 0..crate::world::CHUNK_SIZE {
             for z in 0..crate::world::CHUNK_SIZE {
                 chunk.data[z][0][x] = Some(Block::Grass);

@@ -248,7 +248,7 @@ impl<'a> Engine<'a> {
     }
 
     pub fn input(&mut self, event: &WindowEvent) -> bool {
-        if self.camera_controller.process_event(event) {
+        if self.camera_controller.input(event) {
             return true;
         }
         match event {

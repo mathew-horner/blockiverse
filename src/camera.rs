@@ -1,3 +1,4 @@
+use cgmath::SquareMatrix;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
@@ -22,7 +23,13 @@ pub struct Camera {
 
 impl Camera {
     fn view_projection_matrix(&self) -> cgmath::Matrix4<f32> {
-        let target = cgmath::Point3 { z: self.eye.z - 1.0, ..self.eye };
+        let target = cgmath::Point3 {
+            // This makes sure that the camera is always pointed forward along the Z-axis. This is
+            // simple, and will be replaced with a proper rotating camera later.
+            z: self.eye.z - 1.0,
+
+            ..self.eye
+        };
         let view = cgmath::Matrix4::look_at_rh(self.eye, target, self.up);
         let proj = cgmath::perspective(cgmath::Deg(self.fovy), self.aspect, self.znear, self.zfar);
         proj * view
@@ -37,7 +44,6 @@ pub struct CameraUniform {
 
 impl CameraUniform {
     pub fn new() -> Self {
-        use cgmath::SquareMatrix;
         Self { view_proj: cgmath::Matrix4::identity().into() }
     }
 
@@ -69,7 +75,7 @@ impl CameraController {
         }
     }
 
-    pub fn process_event(&mut self, event: &WindowEvent) -> bool {
+    pub fn input(&mut self, event: &WindowEvent) -> bool {
         match event {
             WindowEvent::KeyboardInput {
                 event: KeyEvent { state, physical_key: PhysicalKey::Code(keycode), .. },
@@ -79,33 +85,34 @@ impl CameraController {
                 match keycode {
                     KeyCode::KeyQ => {
                         self.is_up_pressed = is_pressed;
-                        true
+                        return true;
                     },
                     KeyCode::KeyZ => {
                         self.is_down_pressed = is_pressed;
-                        true
+                        return true;
                     },
                     KeyCode::KeyW | KeyCode::ArrowUp => {
                         self.is_forward_pressed = is_pressed;
-                        true
+                        return true;
                     },
                     KeyCode::KeyA | KeyCode::ArrowLeft => {
                         self.is_left_pressed = is_pressed;
-                        true
+                        return true;
                     },
                     KeyCode::KeyS | KeyCode::ArrowDown => {
                         self.is_backward_pressed = is_pressed;
-                        true
+                        return true;
                     },
                     KeyCode::KeyD | KeyCode::ArrowRight => {
                         self.is_right_pressed = is_pressed;
-                        true
+                        return true;
                     },
-                    _ => false,
+                    _ => {},
                 }
             },
-            _ => false,
-        }
+            _ => {},
+        };
+        false
     }
 
     pub fn update(&self, camera: &mut Camera) {
