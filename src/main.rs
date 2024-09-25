@@ -10,49 +10,49 @@ use winit::window::{Window, WindowBuilder};
 use crate::camera::{Camera, CameraController, CameraUniform};
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 
-const CUBE_VERTICES: &[Vertex] = &[
+const CUBE_VERTEX_OFFSETS: &[[f32; 3]] = &[
     // Front Face
-    Vertex { position: [0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    [0.5, -0.5, 0.5],
+    [-0.5, -0.5, 0.5],
+    [-0.5, 0.5, 0.5],
+    [0.5, -0.5, 0.5],
+    [-0.5, 0.5, 0.5],
+    [0.5, 0.5, 0.5],
     // Back Face
-    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    [0.5, -0.5, -0.5],
+    [0.5, 0.5, -0.5],
+    [-0.5, 0.5, -0.5],
+    [0.5, -0.5, -0.5],
+    [-0.5, 0.5, -0.5],
+    [-0.5, -0.5, -0.5],
     // Left Face
-    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    [-0.5, 0.5, -0.5],
+    [-0.5, 0.5, 0.5],
+    [-0.5, -0.5, 0.5],
+    [-0.5, 0.5, -0.5],
+    [-0.5, -0.5, 0.5],
+    [-0.5, -0.5, -0.5],
     // Right Face
-    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
+    [0.5, -0.5, -0.5],
+    [0.5, -0.5, 0.5],
+    [0.5, 0.5, 0.5],
+    [0.5, -0.5, -0.5],
+    [0.5, 0.5, 0.5],
+    [0.5, 0.5, -0.5],
     // Top Face
-    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, 0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, 0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    [-0.5, 0.5, -0.5],
+    [0.5, 0.5, -0.5],
+    [0.5, 0.5, 0.5],
+    [-0.5, 0.5, -0.5],
+    [0.5, 0.5, 0.5],
+    [-0.5, 0.5, 0.5],
     // Bottom Face
-    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, -0.5, -0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [-0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
-    Vertex { position: [0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
+    [0.5, -0.5, -0.5],
+    [-0.5, -0.5, -0.5],
+    [-0.5, -0.5, 0.5],
+    [0.5, -0.5, -0.5],
+    [-0.5, -0.5, 0.5],
+    [0.5, -0.5, 0.5],
 ];
 
 struct Engine<'a> {
@@ -337,12 +337,17 @@ fn initialize_geometry(engine: &mut Engine) {
         mapped_at_creation: false,
     });
 
-    engine.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&CUBE_VERTICES));
+    let vertices: Vec<_> = CUBE_VERTEX_OFFSETS
+        .into_iter()
+        .map(|[x, y, z]| Vertex { position: [*x, *y, *z], color: [0.0, 1.0, 0.0] })
+        .collect();
+
+    engine.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
     engine.queue.submit([]);
 
     engine
         .vertex_buffers
-        .push(VertexBuffer { buffer: vertex_buffer, count: CUBE_VERTICES.len() as u32 });
+        .push(VertexBuffer { buffer: vertex_buffer, count: vertices.len() as u32 });
 }
 
 #[tokio::main]
