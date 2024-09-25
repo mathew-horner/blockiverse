@@ -1,7 +1,6 @@
 mod camera;
 mod vertex_buffer;
 
-use cgmath::EuclideanSpace;
 use wgpu::util::DeviceExt;
 use winit::event::*;
 use winit::event_loop::EventLoop;
@@ -326,17 +325,33 @@ impl<'a> Engine<'a> {
     }
 }
 
-const CHUNK_SIZE: usize = 16;
+const WORLD_CHUNK_LENGTH: usize = 10;
+const WORLD_CHUNK_HEIGHT: usize = 5;
+const WORLD_CHUNK_WIDTH: usize = 10;
 
-struct Chunk {
-    origin: cgmath::Point3<f32>,
-    data: [[[Option<Block>; CHUNK_SIZE]; CHUNK_SIZE]; CHUNK_SIZE],
+struct World {
+    chunks: Vec<Vec<Vec<Chunk>>>,
 }
 
-impl Chunk {
-    fn new(origin: cgmath::Point3<f32>) -> Self {
-        Self { origin, data: Default::default() }
+impl World {
+    fn empty() -> Self {
+        Self {
+            chunks: (0..WORLD_CHUNK_LENGTH)
+                .map(|_| {
+                    (0..WORLD_CHUNK_HEIGHT)
+                        .map(|_| (0..WORLD_CHUNK_WIDTH).map(|_| Chunk::default()).collect())
+                        .collect()
+                })
+                .collect(),
+        }
     }
+}
+
+const CHUNK_SIZE: usize = 16;
+
+#[derive(Default)]
+struct Chunk {
+    data: [[[Option<Block>; CHUNK_SIZE]; CHUNK_SIZE]; CHUNK_SIZE],
 }
 
 enum Block {
@@ -355,42 +370,48 @@ impl Block {
 
 // TEMP: This is a temporary method that fills the vertex buffer with the test
 // geometry.
-fn initialize_geometry(engine: &mut Engine, chunks: Vec<Chunk>) {
+fn initialize_geometry(engine: &mut Engine, world: &World) {
     const VERTEX_BUFFER_CAPACITY: usize = 65536;
 
-    for chunk in chunks {
-        let vertex_buffer = engine.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Vertex Buffer"),
-            size: (std::mem::size_of::<Vertex>() * VERTEX_BUFFER_CAPACITY) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+    for (chunk_z_offset, a) in world.chunks.iter().enumerate() {
+        for (chunk_y_offset, b) in a.iter().enumerate() {
+            for (chunk_x_offset, chunk) in b.iter().enumerate() {
+                let vertex_buffer = engine.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Vertex Buffer"),
+                    size: (std::mem::size_of::<Vertex>() * VERTEX_BUFFER_CAPACITY) as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
 
-        let mut vertices = Vec::new();
+                let mut vertices = Vec::new();
 
-        for (z_offset, a) in chunk.data.iter().enumerate() {
-            for (y_offset, b) in a.iter().enumerate() {
-                for (x_offset, c) in b.iter().enumerate() {
-                    if let Some(block) = c {
-                        vertices.extend(CUBE_VERTEX_OFFSETS.into_iter().map(|[x, y, z]| Vertex {
-                            position: [
-                                chunk.origin.x + x_offset as f32 + *x,
-                                chunk.origin.y + y_offset as f32 + *y,
-                                chunk.origin.z + z_offset as f32 + *z,
-                            ],
-                            color: block.shader_color(),
-                        }))
+                for (z_offset, a) in chunk.data.iter().enumerate() {
+                    for (y_offset, b) in a.iter().enumerate() {
+                        for (x_offset, block) in b.iter().enumerate() {
+                            if let Some(block) = block {
+                                vertices.extend(CUBE_VERTEX_OFFSETS.into_iter().map(|[x, y, z]| {
+                                    Vertex {
+                                        position: [
+                                            chunk_x_offset as f32 + x_offset as f32 + *x,
+                                            chunk_y_offset as f32 + y_offset as f32 + *y,
+                                            chunk_z_offset as f32 + z_offset as f32 + *z,
+                                        ],
+                                        color: block.shader_color(),
+                                    }
+                                }))
+                            }
+                        }
                     }
                 }
+
+                engine.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
+                engine.queue.submit([]);
+
+                engine
+                    .vertex_buffers
+                    .push(VertexBuffer { buffer: vertex_buffer, count: vertices.len() as u32 });
             }
         }
-
-        engine.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
-        engine.queue.submit([]);
-
-        engine
-            .vertex_buffers
-            .push(VertexBuffer { buffer: vertex_buffer, count: vertices.len() as u32 });
     }
 }
 
@@ -401,13 +422,13 @@ async fn main() {
     let window = WindowBuilder::new().with_title("my-craft").build(&event_loop).unwrap();
 
     let mut engine = Engine::new(&window).await;
-    let mut chunk = Chunk::new(cgmath::Point3::origin());
-    chunk.data[0][0][0] = Some(Block::Grass);
-    chunk.data[0][0][1] = Some(Block::Dirt);
-    chunk.data[0][1][1] = Some(Block::Dirt);
-    chunk.data[1][0][0] = Some(Block::Dirt);
+    let mut world = World::empty();
+    world.chunks[0][0][0].data[0][0][0] = Some(Block::Grass);
+    world.chunks[0][0][0].data[0][0][1] = Some(Block::Dirt);
+    world.chunks[0][0][0].data[0][1][1] = Some(Block::Dirt);
+    world.chunks[0][0][0].data[1][0][0] = Some(Block::Dirt);
 
-    initialize_geometry(&mut engine, vec![chunk]);
+    initialize_geometry(&mut engine, &world);
 
     let mut surface_configured = false;
 
