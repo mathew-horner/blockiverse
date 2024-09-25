@@ -22,7 +22,7 @@ pub struct Camera {
 
 impl Camera {
     fn view_projection_matrix(&self) -> cgmath::Matrix4<f32> {
-        let target = cgmath::Point3 { z: self.eye.z + 1.0, ..self.eye };
+        let target = cgmath::Point3 { z: self.eye.z - 1.0, ..self.eye };
         let view = cgmath::Matrix4::look_at_rh(self.eye, target, self.up);
         let proj = cgmath::perspective(cgmath::Deg(self.fovy), self.aspect, self.znear, self.zfar);
         proj * view
