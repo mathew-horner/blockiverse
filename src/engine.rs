@@ -131,6 +131,7 @@ impl<'a> Engine<'a> {
 
         let camera = Camera {
             eye: (0.0, 1.0, 2.0).into(),
+            rot: cgmath::Quaternion::new(1.0, 0.0, 0.0, 0.0),
             up: cgmath::Vector3::unit_y(),
             aspect: config.width as f32 / config.height as f32,
             fovy: 45.0,

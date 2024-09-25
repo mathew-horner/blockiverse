@@ -1,4 +1,4 @@
-use cgmath::SquareMatrix;
+use cgmath::{Rotation3, SquareMatrix};
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
@@ -14,6 +14,7 @@ pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::new(
 
 pub struct Camera {
     pub eye: cgmath::Point3<f32>,
+    pub rot: cgmath::Quaternion<f32>,
     pub up: cgmath::Vector3<f32>,
     pub aspect: f32,
     pub fovy: f32,
@@ -48,7 +49,10 @@ impl CameraUniform {
     }
 
     pub fn update(&mut self, camera: &Camera) {
-        self.view_proj = (OPENGL_TO_WGPU_MATRIX * camera.view_projection_matrix()).into();
+        self.view_proj = (OPENGL_TO_WGPU_MATRIX
+            * cgmath::Matrix4::<f32>::from(camera.rot)
+            * camera.view_projection_matrix())
+        .into();
     }
 }
 
@@ -60,6 +64,10 @@ pub struct CameraController {
     is_backward_pressed: bool,
     is_left_pressed: bool,
     is_right_pressed: bool,
+    is_pitch_up: bool,
+    is_pitch_down: bool,
+    is_yaw_left: bool,
+    is_yaw_right: bool,
 }
 
 impl CameraController {
@@ -72,6 +80,10 @@ impl CameraController {
             is_backward_pressed: false,
             is_left_pressed: false,
             is_right_pressed: false,
+            is_pitch_up: false,
+            is_pitch_down: false,
+            is_yaw_left: false,
+            is_yaw_right: false,
         }
     }
 
@@ -91,20 +103,36 @@ impl CameraController {
                         self.is_down_pressed = is_pressed;
                         return true;
                     },
-                    KeyCode::KeyW | KeyCode::ArrowUp => {
+                    KeyCode::KeyW => {
                         self.is_forward_pressed = is_pressed;
                         return true;
                     },
-                    KeyCode::KeyA | KeyCode::ArrowLeft => {
+                    KeyCode::KeyA => {
                         self.is_left_pressed = is_pressed;
                         return true;
                     },
-                    KeyCode::KeyS | KeyCode::ArrowDown => {
+                    KeyCode::KeyS => {
                         self.is_backward_pressed = is_pressed;
                         return true;
                     },
-                    KeyCode::KeyD | KeyCode::ArrowRight => {
+                    KeyCode::KeyD => {
                         self.is_right_pressed = is_pressed;
+                        return true;
+                    },
+                    KeyCode::ArrowUp => {
+                        self.is_pitch_up = is_pressed;
+                        return true;
+                    },
+                    KeyCode::ArrowDown => {
+                        self.is_pitch_down = is_pressed;
+                        return true;
+                    },
+                    KeyCode::ArrowLeft => {
+                        self.is_yaw_left = is_pressed;
+                        return true;
+                    },
+                    KeyCode::ArrowRight => {
+                        self.is_yaw_right = is_pressed;
                         return true;
                     },
                     _ => {},
@@ -116,25 +144,47 @@ impl CameraController {
     }
 
     pub fn update(&self, camera: &mut Camera) {
-        let mut eye = camera.eye.clone();
         if self.is_forward_pressed {
-            eye.z -= 1.0 * self.speed;
+            camera.eye.z -= 1.0 * self.speed;
         }
         if self.is_backward_pressed {
-            eye.z += 1.0 * self.speed;
+            camera.eye.z += 1.0 * self.speed;
         }
         if self.is_left_pressed {
-            eye.x -= 1.0 * self.speed;
+            camera.eye.x -= 1.0 * self.speed;
         }
         if self.is_right_pressed {
-            eye.x += 1.0 * self.speed;
+            camera.eye.x += 1.0 * self.speed;
         }
         if self.is_up_pressed {
-            eye.y += 1.0 * self.speed;
+            camera.eye.y += 1.0 * self.speed;
         }
         if self.is_down_pressed {
-            eye.y -= 1.0 * self.speed;
+            camera.eye.y -= 1.0 * self.speed;
         }
-        camera.eye = eye;
+        if self.is_pitch_up {
+            let axis = cgmath::Vector3::unit_x();
+            let angle = cgmath::Rad(std::f32::consts::PI / 64.0);
+            let rotation_quat = cgmath::Quaternion::from_axis_angle(axis, angle);
+            camera.rot = camera.rot * rotation_quat;
+        }
+        if self.is_pitch_down {
+            let axis = cgmath::Vector3::unit_x();
+            let angle = cgmath::Rad(-(std::f32::consts::PI / 64.0));
+            let rotation_quat = cgmath::Quaternion::from_axis_angle(axis, angle);
+            camera.rot = camera.rot * rotation_quat;
+        }
+        if self.is_yaw_left {
+            let axis = cgmath::Vector3::unit_y();
+            let angle = cgmath::Rad(std::f32::consts::PI / 64.0);
+            let rotation_quat = cgmath::Quaternion::from_axis_angle(axis, angle);
+            camera.rot = camera.rot * rotation_quat;
+        }
+        if self.is_yaw_right {
+            let axis = cgmath::Vector3::unit_y();
+            let angle = cgmath::Rad(-(std::f32::consts::PI / 64.0));
+            let rotation_quat = cgmath::Quaternion::from_axis_angle(axis, angle);
+            camera.rot = camera.rot * rotation_quat;
+        }
     }
 }
