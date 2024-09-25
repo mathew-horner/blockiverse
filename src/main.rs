@@ -1,8 +1,14 @@
+mod camera;
+mod vertex_buffer;
+
 use wgpu::util::DeviceExt;
 use winit::event::*;
 use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowBuilder};
+
+use crate::camera::{Camera, CameraController, CameraUniform};
+use crate::vertex_buffer::{Vertex, VertexBuffer};
 
 const CUBE_VERTICES: &[Vertex] = &[
     // Front Face
@@ -49,141 +55,6 @@ const CUBE_VERTICES: &[Vertex] = &[
     Vertex { position: [0.5, -0.5, 0.5], color: [0.0, 1.0, 0.0] },
 ];
 
-#[rustfmt::skip]
-pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::new(
-    1.0, 0.0, 0.0, 0.0,
-    0.0, 1.0, 0.0, 0.0,
-    0.0, 0.0, 0.5, 0.5,
-    0.0, 0.0, 0.0, 1.0,
-);
-
-struct Camera {
-    eye: cgmath::Point3<f32>,
-    up: cgmath::Vector3<f32>,
-    aspect: f32,
-    fovy: f32,
-    znear: f32,
-    zfar: f32,
-}
-
-impl Camera {
-    fn build_view_projection_matrix(&self) -> cgmath::Matrix4<f32> {
-        let view = cgmath::Matrix4::look_at_rh(self.eye, self.target(), self.up);
-        let proj = cgmath::perspective(cgmath::Deg(self.fovy), self.aspect, self.znear, self.zfar);
-        proj * view
-    }
-
-    fn target(&self) -> cgmath::Point3<f32> {
-        let mut target = self.eye.clone();
-        target.z -= 1.0;
-        target
-    }
-}
-
-#[repr(C)]
-#[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
-struct CameraUniform {
-    view_proj: [[f32; 4]; 4],
-}
-
-impl CameraUniform {
-    fn new() -> Self {
-        use cgmath::SquareMatrix;
-        Self { view_proj: cgmath::Matrix4::identity().into() }
-    }
-
-    fn update_view_proj(&mut self, camera: &Camera) {
-        self.view_proj = (OPENGL_TO_WGPU_MATRIX * camera.build_view_projection_matrix()).into();
-    }
-}
-
-struct CameraController {
-    speed: f32,
-    is_up_pressed: bool,
-    is_down_pressed: bool,
-    is_forward_pressed: bool,
-    is_backward_pressed: bool,
-    is_left_pressed: bool,
-    is_right_pressed: bool,
-}
-
-impl CameraController {
-    fn new(speed: f32) -> Self {
-        Self {
-            speed,
-            is_up_pressed: false,
-            is_down_pressed: false,
-            is_forward_pressed: false,
-            is_backward_pressed: false,
-            is_left_pressed: false,
-            is_right_pressed: false,
-        }
-    }
-
-    fn process_events(&mut self, event: &WindowEvent) -> bool {
-        match event {
-            WindowEvent::KeyboardInput {
-                event: KeyEvent { state, physical_key: PhysicalKey::Code(keycode), .. },
-                ..
-            } => {
-                let is_pressed = *state == ElementState::Pressed;
-                match keycode {
-                    KeyCode::KeyQ => {
-                        self.is_up_pressed = is_pressed;
-                        true
-                    },
-                    KeyCode::KeyZ => {
-                        self.is_down_pressed = is_pressed;
-                        true
-                    },
-                    KeyCode::KeyW | KeyCode::ArrowUp => {
-                        self.is_forward_pressed = is_pressed;
-                        true
-                    },
-                    KeyCode::KeyA | KeyCode::ArrowLeft => {
-                        self.is_left_pressed = is_pressed;
-                        true
-                    },
-                    KeyCode::KeyS | KeyCode::ArrowDown => {
-                        self.is_backward_pressed = is_pressed;
-                        true
-                    },
-                    KeyCode::KeyD | KeyCode::ArrowRight => {
-                        self.is_right_pressed = is_pressed;
-                        true
-                    },
-                    _ => false,
-                }
-            },
-            _ => false,
-        }
-    }
-
-    fn update_camera(&self, camera: &mut Camera) {
-        let mut eye = camera.eye.clone();
-        if self.is_forward_pressed {
-            eye.z -= 1.0 * self.speed;
-        }
-        if self.is_backward_pressed {
-            eye.z += 1.0 * self.speed;
-        }
-        if self.is_left_pressed {
-            eye.x -= 1.0 * self.speed;
-        }
-        if self.is_right_pressed {
-            eye.x += 1.0 * self.speed;
-        }
-        if self.is_up_pressed {
-            eye.y += 1.0 * self.speed;
-        }
-        if self.is_down_pressed {
-            eye.y -= 1.0 * self.speed;
-        }
-        camera.eye = eye;
-    }
-}
-
-/// The state of the game engine and its various components.
 struct Engine<'a> {
     surface: wgpu::Surface<'a>,
     device: wgpu::Device,
@@ -204,29 +75,7 @@ struct Engine<'a> {
     window: &'a Window,
 }
 
-/// A vertex buffer entry.
-///
-/// This struct is the "triangle list" primitive that is used in the index
-/// buffers in the engine.
-///
-/// You can write a slice of these to a vertex buffer by using
-/// `bytemuck::cast_slice`.
-#[repr(C)]
-#[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
-struct Vertex {
-    position: [f32; 3],
-    color: [f32; 3],
-}
-
-/// A vertex buffer handle that tracks the count of vertices currently in the
-/// buffer.
-struct VertexBuffer {
-    buffer: wgpu::Buffer,
-    count: u32,
-}
-
 impl<'a> Engine<'a> {
-    /// Initialize the engine.
     async fn new(window: &'a Window) -> Self {
         let size = window.inner_size();
 
@@ -302,7 +151,7 @@ impl<'a> Engine<'a> {
         let camera_controller = CameraController::new(0.2);
 
         let mut camera_uniform = CameraUniform::new();
-        camera_uniform.update_view_proj(&camera);
+        camera_uniform.update(&camera);
 
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Camera Buffer"),
@@ -340,24 +189,9 @@ impl<'a> Engine<'a> {
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
 
-        let vertex_buffer_layout = wgpu::VertexBufferLayout {
-            array_stride: std::mem::size_of::<Vertex>() as u64,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &[
-                wgpu::VertexAttribute {
-                    offset: 0,
-                    shader_location: 0,
-                    format: wgpu::VertexFormat::Float32x3,
-                },
-                wgpu::VertexAttribute {
-                    offset: std::mem::size_of::<[f32; 3]>() as wgpu::BufferAddress,
-                    shader_location: 1,
-                    format: wgpu::VertexFormat::Float32x3,
-                },
-            ],
-        };
-
         // Create the render pipeline.
+
+        let vertex_buffer_layout = Vertex::buffer_layout();
 
         let render_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -424,32 +258,10 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// This is a temporary method that fills the vertex buffer with the test
-    /// geometry.
-    fn initialize_geometry(&mut self) {
-        /// The maximum capacity of vertex buffers, in bytes.
-        const BUFFER_SIZE: usize = 65536;
-
-        let vertex_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Vertex Buffer"),
-            size: (std::mem::size_of::<Vertex>() * BUFFER_SIZE) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        self.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&CUBE_VERTICES));
-        self.queue.submit([]);
-
-        self.vertex_buffers
-            .push(VertexBuffer { buffer: vertex_buffer, count: CUBE_VERTICES.len() as u32 });
-    }
-
-    /// Return a reference to the underlying [`Window`].
     fn window(&self) -> &Window {
         &self.window
     }
 
-    /// Handle a resize of the window.
     fn resize(&mut self, new_size: winit::dpi::PhysicalSize<u32>) {
         if new_size.width > 0 && new_size.height > 0 {
             self.size = new_size;
@@ -460,15 +272,13 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Handle an input event.
     fn input(&mut self, event: &WindowEvent) -> bool {
-        self.camera_controller.process_events(event)
+        self.camera_controller.process_event(event)
     }
 
-    /// Tick the engine.
     fn update(&mut self) {
-        self.camera_controller.update_camera(&mut self.camera);
-        self.camera_uniform.update_view_proj(&self.camera);
+        self.camera_controller.update(&mut self.camera);
+        self.camera_uniform.update(&self.camera);
         self.queue.write_buffer(
             &self.camera_buffer,
             0,
@@ -476,7 +286,6 @@ impl<'a> Engine<'a> {
         );
     }
 
-    /// Render to the screen.
     fn render(&mut self) -> Result<(), wgpu::SurfaceError> {
         let output = self.surface.get_current_texture()?;
         let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -516,6 +325,26 @@ impl<'a> Engine<'a> {
     }
 }
 
+// TEMP: This is a temporary method that fills the vertex buffer with the test
+// geometry.
+fn initialize_geometry(engine: &mut Engine) {
+    const VERTEX_BUFFER_CAPACITY: usize = 65536;
+
+    let vertex_buffer = engine.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Vertex Buffer"),
+        size: (std::mem::size_of::<Vertex>() * VERTEX_BUFFER_CAPACITY) as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+
+    engine.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&CUBE_VERTICES));
+    engine.queue.submit([]);
+
+    engine
+        .vertex_buffers
+        .push(VertexBuffer { buffer: vertex_buffer, count: CUBE_VERTICES.len() as u32 });
+}
+
 #[tokio::main]
 async fn main() {
     env_logger::init();
@@ -523,7 +352,7 @@ async fn main() {
     let window = WindowBuilder::new().with_title("my-craft").build(&event_loop).unwrap();
 
     let mut engine = Engine::new(&window).await;
-    engine.initialize_geometry();
+    initialize_geometry(&mut engine);
 
     let mut surface_configured = false;
 
