@@ -1,5 +1,6 @@
 use wgpu::util::DeviceExt;
 use winit::event::*;
+use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::Window;
 
 use crate::camera::{Camera, CameraController, CameraUniform};
@@ -58,13 +59,17 @@ pub struct Engine<'a> {
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    shader: wgpu::ShaderModule,
+    render_pipeline_layout: wgpu::PipelineLayout,
     render_pipeline: wgpu::RenderPipeline,
+    vertex_buffer_layout: wgpu::VertexBufferLayout<'static>,
     vertex_buffers: Vec<VertexBuffer>,
     camera: Camera,
     camera_controller: CameraController,
     camera_uniform: CameraUniform,
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
+    polygon_mode: wgpu::PolygonMode,
 
     // The window must be declared after the surface so
     // it gets dropped after it as the surface contains
@@ -197,60 +202,33 @@ impl<'a> Engine<'a> {
                 push_constant_ranges: &[],
             });
 
-        let render_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Render Pipeline"),
-            layout: Some(&render_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: "vs_main",
-                buffers: &[vertex_buffer_layout],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: "fs_main",
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: config.format,
-                    blend: Some(wgpu::BlendState {
-                        color: wgpu::BlendComponent::REPLACE,
-                        alpha: wgpu::BlendComponent::REPLACE,
-                    }),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Cw,
-                cull_mode: Some(wgpu::Face::Back),
-                polygon_mode: wgpu::PolygonMode::Line,
-                unclipped_depth: false,
-                conservative: false,
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState {
-                count: 1,
-                mask: !0,
-                alpha_to_coverage_enabled: false,
-            },
-            multiview: None,
-            cache: None,
-        });
+        let polygon_mode = wgpu::PolygonMode::Fill;
+        let render_pipeline = create_render_pipeline(
+            &device,
+            &render_pipeline_layout,
+            &shader,
+            &vertex_buffer_layout,
+            config.format.clone(),
+            polygon_mode,
+        );
 
         Self {
+            size,
             surface,
             device,
             queue,
             config,
-            size,
+            shader,
+            render_pipeline_layout,
             render_pipeline,
+            vertex_buffer_layout,
             vertex_buffers: Vec::new(),
             camera,
             camera_controller,
             camera_buffer,
             camera_bind_group,
             camera_uniform,
+            polygon_mode,
             window,
         }
     }
@@ -270,7 +248,42 @@ impl<'a> Engine<'a> {
     }
 
     pub fn input(&mut self, event: &WindowEvent) -> bool {
-        self.camera_controller.process_event(event)
+        if self.camera_controller.process_event(event) {
+            return true;
+        }
+        match event {
+            WindowEvent::KeyboardInput {
+                event: KeyEvent { state, physical_key: PhysicalKey::Code(keycode), .. },
+                ..
+            } => {
+                let is_pressed = *state == ElementState::Pressed;
+                match keycode {
+                    KeyCode::KeyF if is_pressed => {
+                        self.next_polygon_mode();
+                        return true;
+                    },
+                    _ => {},
+                }
+            },
+            _ => {},
+        };
+        false
+    }
+
+    fn next_polygon_mode(&mut self) {
+        self.polygon_mode = match self.polygon_mode {
+            wgpu::PolygonMode::Fill => wgpu::PolygonMode::Line,
+            wgpu::PolygonMode::Line => wgpu::PolygonMode::Fill,
+            _ => unreachable!("point mode should not be used"),
+        };
+        self.render_pipeline = create_render_pipeline(
+            &self.device,
+            &self.render_pipeline_layout,
+            &self.shader,
+            &self.vertex_buffer_layout,
+            self.config.format.clone(),
+            self.polygon_mode,
+        );
     }
 
     pub fn update(&mut self) {
@@ -373,4 +386,54 @@ pub fn load_world(engine: &mut Engine, world: &World) {
             }
         }
     }
+}
+
+fn create_render_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    vertex_buffer_layout: &wgpu::VertexBufferLayout,
+    texture_format: wgpu::TextureFormat,
+    polygon_mode: wgpu::PolygonMode,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Render Pipeline"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: "vs_main",
+            buffers: std::slice::from_ref(vertex_buffer_layout),
+            compilation_options: Default::default(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: "fs_main",
+            targets: &[Some(wgpu::ColorTargetState {
+                format: texture_format,
+                blend: Some(wgpu::BlendState {
+                    color: wgpu::BlendComponent::REPLACE,
+                    alpha: wgpu::BlendComponent::REPLACE,
+                }),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            compilation_options: Default::default(),
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            strip_index_format: None,
+            front_face: wgpu::FrontFace::Cw,
+            cull_mode: Some(wgpu::Face::Back),
+            polygon_mode,
+            unclipped_depth: false,
+            conservative: false,
+        },
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState {
+            count: 1,
+            mask: !0,
+            alpha_to_coverage_enabled: false,
+        },
+        multiview: None,
+        cache: None,
+    })
 }
