@@ -108,7 +108,7 @@ impl<'a> Engine<'a> {
             .request_device(
                 &wgpu::DeviceDescriptor {
                     label: None,
-                    required_features: wgpu::Features::empty(),
+                    required_features: wgpu::Features::POLYGON_MODE_LINE,
                     required_limits: wgpu::Limits::default(),
                     memory_hints: Default::default(),
                 },
@@ -227,7 +227,7 @@ impl<'a> Engine<'a> {
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Cw,
                 cull_mode: Some(wgpu::Face::Back),
-                polygon_mode: wgpu::PolygonMode::Fill,
+                polygon_mode: wgpu::PolygonMode::Line,
                 unclipped_depth: false,
                 conservative: false,
             },
@@ -404,9 +404,15 @@ fn load_world(engine: &mut Engine, world: &World) {
                                 vertices.extend(CUBE_VERTEX_OFFSETS.into_iter().map(|[x, y, z]| {
                                     Vertex {
                                         position: [
-                                            chunk_x_offset as f32 + x_offset as f32 + *x,
-                                            chunk_y_offset as f32 + y_offset as f32 + *y,
-                                            chunk_z_offset as f32 + z_offset as f32 + *z,
+                                            (chunk_x_offset * CHUNK_SIZE) as f32
+                                                + x_offset as f32
+                                                + *x,
+                                            (chunk_y_offset * CHUNK_SIZE) as f32
+                                                + y_offset as f32
+                                                + *y,
+                                            (chunk_z_offset * CHUNK_SIZE) as f32
+                                                + z_offset as f32
+                                                + *z,
                                         ],
                                         color: block.shader_color(),
                                     }
@@ -429,6 +435,16 @@ fn load_world(engine: &mut Engine, world: &World) {
     }
 }
 
+fn flat_world(world: &mut World) {
+    for chunk in world.chunks.iter_mut().map(|a| a.get_mut(0).unwrap()).flat_map(|b| b.iter_mut()) {
+        for x in 0..CHUNK_SIZE {
+            for z in 0..CHUNK_SIZE {
+                chunk.data[z][0][x] = Some(Block::Grass);
+            }
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
     env_logger::init();
@@ -437,11 +453,7 @@ async fn main() {
 
     let mut engine = Engine::new(&window).await;
     let mut world = World::empty();
-    world.chunks[0][0][0].data[0][0][0] = Some(Block::Grass);
-    world.chunks[0][0][0].data[0][0][1] = Some(Block::Dirt);
-    world.chunks[0][0][0].data[0][1][1] = Some(Block::Dirt);
-    world.chunks[0][0][0].data[1][0][0] = Some(Block::Dirt);
-
+    flat_world(&mut world);
     load_world(&mut engine, &world);
 
     let mut surface_configured = false;
