@@ -86,10 +86,8 @@ impl<'a> Engine<'a> {
             ..Default::default()
         });
 
-        // Create the surface, which is what we will render to.
         let surface = instance.create_surface(window).unwrap();
 
-        // Request an adapter, which is a handle to the GPU.
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::default(),
@@ -99,13 +97,6 @@ impl<'a> Engine<'a> {
             .await
             .unwrap();
 
-        // Request a device, which is an open connection to the GPU.
-        //
-        // This connection is used to create resources such as vertex buffers, shaders,
-        // pipelines, etc.
-        //
-        // This function also returns a handle to the command queue, which is used to
-        // execute various mutative operations on the GPU.
         let (device, queue) = adapter
             .request_device(
                 &wgpu::DeviceDescriptor {
@@ -118,8 +109,6 @@ impl<'a> Engine<'a> {
             )
             .await
             .unwrap();
-
-        // Configure the surface.
 
         let surface_caps = surface.get_capabilities(&adapter);
         let surface_format = surface_caps
@@ -139,8 +128,6 @@ impl<'a> Engine<'a> {
             desired_maximum_frame_latency: 2,
             view_formats: vec![],
         };
-
-        // Set up the camera.
 
         let camera = Camera {
             eye: (0.0, 1.0, 2.0).into(),
@@ -185,15 +172,12 @@ impl<'a> Engine<'a> {
             label: Some("camera_bind_group"),
         });
 
-        // Create our all-in-one shader module.
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Shader"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
 
-        // Create the render pipeline.
-
-        let vertex_buffer_layout = Vertex::buffer_layout();
+        let vertex_buffer_layout = Vertex::vertex_buffer_layout();
 
         let render_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

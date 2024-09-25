@@ -13,9 +13,7 @@ pub struct Vertex {
 }
 
 impl Vertex {
-    /// This tells `wgpu` how each [`Vertex`] struct will be laid out in GPU
-    /// memory.
-    pub fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
+    pub fn vertex_buffer_layout() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<Vertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,

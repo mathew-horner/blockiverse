@@ -11,13 +11,12 @@ mod engine;
 mod vertex_buffer;
 mod world;
 
-/// Generate a world that is simply flat grass across the plane where y = 0.
 fn flat_grassy_world(world: &mut World) {
     let chunks = world
         .chunks
         .iter_mut()
         .map(|yx_plane| yx_plane.get_mut(0).unwrap())
-        .flat_map(|x_row| x_row.iter_mut());
+        .flat_map(|row| row.iter_mut());
 
     for chunk in chunks {
         for x in 0..crate::world::CHUNK_SIZE {
@@ -42,60 +41,50 @@ async fn main() {
     let mut surface_configured = false;
 
     event_loop
-        .run(move |event, control_flow| {
-            match event {
-                Event::WindowEvent { ref event, window_id }
-                    if window_id == engine.window().id() =>
-                {
-                    if !engine.input(event) {
-                        match event {
-                            WindowEvent::CloseRequested
-                            | WindowEvent::KeyboardInput {
-                                event:
-                                    KeyEvent {
-                                        state: ElementState::Pressed,
-                                        physical_key: PhysicalKey::Code(KeyCode::Escape),
-                                        ..
-                                    },
-                                ..
-                            } => control_flow.exit(),
-                            WindowEvent::Resized(physical_size) => {
-                                log::info!("physical_size: {physical_size:?}");
-                                surface_configured = true;
-                                engine.resize(*physical_size);
-                            },
-                            WindowEvent::RedrawRequested => {
-                                // Tell winit that we want another frame after this one.
-                                engine.window().request_redraw();
-
-                                if !surface_configured {
-                                    return;
-                                }
-
-                                engine.update();
-                                match engine.render() {
-                                    Ok(_) => {},
-                                    // Reconfigure the surface if it's lost or outdated.
-                                    Err(
-                                        wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated,
-                                    ) => engine.resize(engine.size),
-                                    // The system is out of memory, we should probably quit.
-                                    Err(wgpu::SurfaceError::OutOfMemory) => {
-                                        log::error!("OutOfMemory");
-                                        control_flow.exit();
-                                    },
-                                    // This happens when the frame takes too long to present.
-                                    Err(wgpu::SurfaceError::Timeout) => {
-                                        log::warn!("Surface timeout")
-                                    },
-                                }
-                            },
-                            _ => {},
-                        }
+        .run(move |event, control_flow| match event {
+            Event::WindowEvent { ref event, window_id } if window_id == engine.window().id() => {
+                if !engine.input(event) {
+                    match event {
+                        WindowEvent::CloseRequested
+                        | WindowEvent::KeyboardInput {
+                            event:
+                                KeyEvent {
+                                    state: ElementState::Pressed,
+                                    physical_key: PhysicalKey::Code(KeyCode::Escape),
+                                    ..
+                                },
+                            ..
+                        } => control_flow.exit(),
+                        WindowEvent::Resized(physical_size) => {
+                            log::info!("physical_size: {physical_size:?}");
+                            surface_configured = true;
+                            engine.resize(*physical_size);
+                        },
+                        WindowEvent::RedrawRequested => {
+                            engine.window().request_redraw();
+                            if !surface_configured {
+                                return;
+                            }
+                            engine.update();
+                            match engine.render() {
+                                Ok(_) => {},
+                                Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                                    engine.resize(engine.size)
+                                },
+                                Err(wgpu::SurfaceError::OutOfMemory) => {
+                                    log::error!("OutOfMemory");
+                                    control_flow.exit();
+                                },
+                                Err(wgpu::SurfaceError::Timeout) => {
+                                    log::warn!("Surface timeout")
+                                },
+                            }
+                        },
+                        _ => {},
                     }
-                },
-                _ => {},
-            }
+                }
+            },
+            _ => {},
         })
         .unwrap();
 }

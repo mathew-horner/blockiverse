@@ -2,8 +2,8 @@ use cgmath::SquareMatrix;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
-/// `cgmath` creates projection matrices that are meant for use with OpenGL.
-/// This matrix transforms those matrices into ones that can be used by wgpu.
+// `cgmath` creates projection matrices that are meant for use with OpenGL.
+// This matrix transforms those matrices into ones that can be used by wgpu.
 #[rustfmt::skip]
 pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::new(
     1.0, 0.0, 0.0, 0.0,
