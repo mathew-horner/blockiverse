@@ -327,7 +327,7 @@ impl<'a> Engine<'a> {
 
 // TEMP: This is a temporary method that fills the vertex buffer with the test
 // geometry.
-fn initialize_geometry(engine: &mut Engine) {
+fn initialize_geometry(engine: &mut Engine, blocks: Vec<cgmath::Point3<f32>>) {
     const VERTEX_BUFFER_CAPACITY: usize = 65536;
 
     let vertex_buffer = engine.device.create_buffer(&wgpu::BufferDescriptor {
@@ -337,10 +337,14 @@ fn initialize_geometry(engine: &mut Engine) {
         mapped_at_creation: false,
     });
 
-    let vertices: Vec<_> = CUBE_VERTEX_OFFSETS
-        .into_iter()
-        .map(|[x, y, z]| Vertex { position: [*x, *y, *z], color: [0.0, 1.0, 0.0] })
-        .collect();
+    let mut vertices = Vec::new();
+
+    for block in blocks {
+        vertices.extend(CUBE_VERTEX_OFFSETS.into_iter().map(|[x, y, z]| Vertex {
+            position: [block.x + *x, block.y + *y, block.z + *z],
+            color: [0.0, 1.0, 0.0],
+        }))
+    }
 
     engine.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
     engine.queue.submit([]);
@@ -357,7 +361,11 @@ async fn main() {
     let window = WindowBuilder::new().with_title("my-craft").build(&event_loop).unwrap();
 
     let mut engine = Engine::new(&window).await;
-    initialize_geometry(&mut engine);
+    initialize_geometry(&mut engine, vec![
+        cgmath::Point3::new(0.0, 0.0, 0.0),
+        cgmath::Point3::new(1.0, 0.0, 0.0),
+        cgmath::Point3::new(2.0, 0.0, 0.0),
+    ]);
 
     let mut surface_configured = false;
 
