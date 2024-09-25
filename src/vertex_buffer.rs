@@ -13,6 +13,8 @@ pub struct Vertex {
 }
 
 impl Vertex {
+    /// This tells `wgpu` how each [`Vertex`] struct will be laid out in GPU
+    /// memory.
     pub fn buffer_layout() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<Vertex>() as u64,
@@ -35,6 +37,8 @@ impl Vertex {
 
 pub struct VertexBuffer {
     pub buffer: wgpu::Buffer,
+
+    /// Each vertex buffer is tied to exactly one `Chunk`.
     pub chunk_id: u32,
 
     /// The number of [`Vertex`] objects that are currently in the buffer.

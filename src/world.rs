@@ -10,19 +10,18 @@ pub struct World {
 impl World {
     pub fn empty() -> Self {
         let mut id = 0;
+        #[rustfmt::skip]
         let chunks = (0..WORLD_CHUNK_LENGTH)
-            .map(|_| {
-                (0..WORLD_CHUNK_HEIGHT)
+            .map(|_| (0..WORLD_CHUNK_HEIGHT)
+                .map(|_| (0..WORLD_CHUNK_WIDTH)
                     .map(|_| {
-                        (0..WORLD_CHUNK_WIDTH)
-                            .map(|_| {
-                                id += 1;
-                                Chunk::new(id)
-                            })
-                            .collect()
+                        id += 1;
+                        Chunk::new(id)
                     })
                     .collect()
-            })
+                )
+                .collect()
+            )
             .collect();
 
         Self { chunks }
@@ -50,16 +49,6 @@ impl Block {
         match self {
             Self::Grass => [0.0, 1.0, 0.0],
             Self::Dirt => [0.6, 0.2, 0.2],
-        }
-    }
-}
-
-pub fn flat_world(world: &mut World) {
-    for chunk in world.chunks.iter_mut().map(|a| a.get_mut(0).unwrap()).flat_map(|b| b.iter_mut()) {
-        for x in 0..CHUNK_SIZE {
-            for z in 0..CHUNK_SIZE {
-                chunk.data[z][0][x] = Some(Block::Grass);
-            }
         }
     }
 }
