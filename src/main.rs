@@ -1,3 +1,4 @@
+use noise::{NoiseFn, Perlin};
 use winit::event::*;
 use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
@@ -27,6 +28,52 @@ fn flat_grassy_world(world: &mut World) {
     }
 }
 
+fn perlin_world(world: &mut World) {
+    const MAX_TERRAIN_HEIGHT: f64 = 16.0;
+
+    let perlin = Perlin::new(420);
+    let world_x_size = crate::world::WORLD_CHUNK_X_COUNT * crate::world::CHUNK_SIZE;
+    let world_z_size = crate::world::WORLD_CHUNK_Z_COUNT * crate::world::CHUNK_SIZE;
+    let mut heightmap = vec![vec![0; world_x_size]; world_z_size];
+
+    log::debug!("world x size: {world_x_size}");
+    log::debug!("world z size: {world_z_size}");
+
+    for z in 0..world_z_size {
+        for x in 0..world_x_size {
+            let noise_value =
+                perlin.get([x as f64 / world_x_size as f64, z as f64 / world_z_size as f64]);
+
+            log::debug!("{noise_value}");
+
+            // `noise` clamps the value to [-1, 1] but we need it in the range [0, 1] to
+            // build our heightmap.
+            let noise_value = (noise_value + 1.0) / 2.0;
+
+            let height = noise_value * MAX_TERRAIN_HEIGHT;
+            heightmap[z][x] = height as usize;
+        }
+    }
+
+    let chunks = world
+        .chunks
+        .iter_mut()
+        .map(|yx_plane| yx_plane.get_mut(0).unwrap())
+        .flat_map(|row| row.iter_mut());
+
+    // NOT-DONE: This shit is wrong... we don't want to iterate the chunks, as that
+    // will just give us a repeated pattern.
+    for chunk in chunks {
+        for x in 0..crate::world::CHUNK_SIZE {
+            for z in 0..crate::world::CHUNK_SIZE {
+                for y in 0..heightmap[z][x] {
+                    chunk.data[z][y][x] = Some(Block::Grass);
+                }
+            }
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
     env_logger::init();
@@ -35,7 +82,7 @@ async fn main() {
 
     let mut engine = Engine::new(&window).await;
     let mut world = World::empty();
-    flat_grassy_world(&mut world);
+    perlin_world(&mut world);
     load_world(&mut engine, &world);
 
     let mut surface_configured = false;

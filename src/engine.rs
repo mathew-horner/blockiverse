@@ -321,7 +321,7 @@ impl<'a> Engine<'a> {
 }
 
 pub fn load_world(engine: &mut Engine, world: &World) {
-    const VERTEX_BUFFER_CAPACITY: usize = 65536;
+    const VERTEX_BUFFER_CAPACITY: usize = 65536 * 4;
 
     for (chunk_z_offset, a) in world.chunks.iter().enumerate() {
         for (chunk_y_offset, b) in a.iter().enumerate() {
