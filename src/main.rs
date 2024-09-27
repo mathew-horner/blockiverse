@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
 use noise::Perlin;
 use winit::event::*;
@@ -74,9 +76,15 @@ async fn main() {
     load_world(&mut engine, &world);
 
     let mut surface_configured = false;
+    let mut last_render_time = Instant::now();
 
     event_loop
         .run(move |event, control_flow| match event {
+            Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta }, .. } => {
+                if engine.mouse_pressed {
+                    engine.camera_controller.process_mouse(delta.0, delta.1)
+                }
+            },
             Event::WindowEvent { ref event, window_id } if window_id == engine.window().id() => {
                 if !engine.input(event) {
                     match event {
@@ -100,7 +108,12 @@ async fn main() {
                             if !surface_configured {
                                 return;
                             }
-                            engine.update();
+
+                            let now = Instant::now();
+                            let dt = now - last_render_time;
+                            last_render_time = now;
+                            engine.update(dt);
+
                             match engine.render() {
                                 Ok(_) => {},
                                 Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {

@@ -48,7 +48,7 @@ pub enum Block {
 impl Block {
     pub fn shader_color(&self) -> [f32; 3] {
         match self {
-            Self::Grass => [0.0, 1.0, 0.0],
+            Self::Grass => [0.0, 0.7, 0.2],
             Self::Dirt => [0.6, 0.2, 0.2],
         }
     }

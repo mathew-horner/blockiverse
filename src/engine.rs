@@ -1,9 +1,11 @@
+use std::time::Duration;
+
 use wgpu::util::DeviceExt;
 use winit::event::*;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::Window;
 
-use crate::camera::{Camera, CameraController, CameraUniform};
+use crate::camera::{self, Camera, CameraController, CameraUniform};
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 use crate::world::World;
 
@@ -100,12 +102,14 @@ pub struct Engine<'a> {
     vertex_buffer_layout: wgpu::VertexBufferLayout<'static>,
     vertex_buffers: Vec<VertexBuffer>,
     camera: Camera,
-    camera_controller: CameraController,
+    camera_projection: camera::Projection,
+    pub camera_controller: CameraController,
     camera_uniform: CameraUniform,
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
     polygon_mode: wgpu::PolygonMode,
     depth_texture_view: wgpu::TextureView,
+    pub mouse_pressed: bool,
 
     // The window must be declared after the surface so
     // it gets dropped after it as the surface contains
@@ -165,19 +169,13 @@ impl<'a> Engine<'a> {
             view_formats: vec![],
         };
 
-        let camera = Camera {
-            eye: (0.0, 1.0, 2.0).into(),
-            rot: cgmath::Quaternion::new(1.0, 0.0, 0.0, 0.0),
-            up: cgmath::Vector3::unit_y(),
-            aspect: config.width as f32 / config.height as f32,
-            fovy: 45.0,
-            znear: 0.1,
-            zfar: 100.0,
-        };
-        let camera_controller = CameraController::new(0.2);
+        let camera = camera::Camera::new((0.0, 5.0, 10.0), cgmath::Deg(-90.0), cgmath::Deg(-20.0));
+        let camera_projection =
+            camera::Projection::new(config.width, config.height, cgmath::Deg(45.0), 0.1, 100.0);
+        let camera_controller = camera::CameraController::new(4.0, 0.4);
 
         let mut camera_uniform = CameraUniform::new();
-        camera_uniform.update(&camera);
+        camera_uniform.update_view_proj(&camera, &camera_projection);
 
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Camera Buffer"),
@@ -274,12 +272,14 @@ impl<'a> Engine<'a> {
             vertex_buffer_layout,
             vertex_buffers: Vec::new(),
             camera,
+            camera_projection,
             camera_controller,
             camera_buffer,
             camera_bind_group,
             camera_uniform,
             polygon_mode,
             depth_texture_view,
+            mouse_pressed: false,
             window,
         }
     }
@@ -294,31 +294,32 @@ impl<'a> Engine<'a> {
             self.config.width = new_size.width;
             self.config.height = new_size.height;
             self.surface.configure(&self.device, &self.config);
-            self.camera.aspect = self.config.width as f32 / self.config.height as f32;
+            self.camera_projection.resize(new_size.width, new_size.height);
         }
     }
 
     pub fn input(&mut self, event: &WindowEvent) -> bool {
-        if self.camera_controller.input(event) {
-            return true;
-        }
         match event {
             WindowEvent::KeyboardInput {
-                event: KeyEvent { state, physical_key: PhysicalKey::Code(keycode), .. },
+                event: KeyEvent { physical_key: PhysicalKey::Code(key), state, .. },
                 ..
-            } => {
-                let is_pressed = *state == ElementState::Pressed;
-                match keycode {
-                    KeyCode::KeyF if is_pressed => {
-                        self.next_polygon_mode();
-                        return true;
-                    },
-                    _ => {},
-                }
+            } => match key {
+                KeyCode::KeyF => {
+                    self.next_polygon_mode();
+                    true
+                },
+                other => self.camera_controller.process_keyboard(*other, *state),
             },
-            _ => {},
-        };
-        false
+            WindowEvent::MouseWheel { delta, .. } => {
+                self.camera_controller.process_scroll(delta);
+                true
+            },
+            WindowEvent::MouseInput { button: MouseButton::Left, state, .. } => {
+                self.mouse_pressed = *state == ElementState::Pressed;
+                true
+            },
+            _ => false,
+        }
     }
 
     fn next_polygon_mode(&mut self) {
@@ -337,9 +338,9 @@ impl<'a> Engine<'a> {
         );
     }
 
-    pub fn update(&mut self) {
-        self.camera_controller.update(&mut self.camera);
-        self.camera_uniform.update(&self.camera);
+    pub fn update(&mut self, dt: Duration) {
+        self.camera_controller.update_camera(&mut self.camera, dt);
+        self.camera_uniform.update_view_proj(&self.camera, &self.camera_projection);
         self.queue.write_buffer(
             &self.camera_buffer,
             0,
