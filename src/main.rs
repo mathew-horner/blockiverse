@@ -1,4 +1,5 @@
-use noise::{NoiseFn, Perlin};
+use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
+use noise::Perlin;
 use winit::event::*;
 use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
@@ -9,9 +10,11 @@ use crate::world::{Block, World};
 
 mod camera;
 mod engine;
+mod util;
 mod vertex_buffer;
 mod world;
 
+#[allow(unused)]
 fn flat_grassy_world(world: &mut World) {
     let chunks = world
         .chunks
@@ -31,43 +34,28 @@ fn flat_grassy_world(world: &mut World) {
 fn perlin_world(world: &mut World) {
     const MAX_TERRAIN_HEIGHT: f64 = 16.0;
 
-    let perlin = Perlin::new(420);
+    let perlin = Perlin::default();
     let world_x_size = crate::world::WORLD_CHUNK_X_COUNT * crate::world::CHUNK_SIZE;
     let world_z_size = crate::world::WORLD_CHUNK_Z_COUNT * crate::world::CHUNK_SIZE;
-    let mut heightmap = vec![vec![0; world_x_size]; world_z_size];
+    let plane_map = PlaneMapBuilder::new(perlin).set_size(world_x_size, world_z_size).build();
 
-    log::debug!("world x size: {world_x_size}");
-    log::debug!("world z size: {world_z_size}");
+    for chunk_z_idx in 0..crate::world::WORLD_CHUNK_Z_COUNT {
+        for chunk_x_idx in 0..crate::world::WORLD_CHUNK_X_COUNT {
+            let chunk = &mut world.chunks[chunk_z_idx][0][chunk_x_idx];
+            let chunk_worldspace_origin_z = chunk_z_idx * crate::world::CHUNK_SIZE;
+            let chunk_worldspace_origin_x = chunk_x_idx * crate::world::CHUNK_SIZE;
 
-    for z in 0..world_z_size {
-        for x in 0..world_x_size {
-            let noise_value =
-                perlin.get([x as f64 / world_x_size as f64, z as f64 / world_z_size as f64]);
+            for block_z_idx in 0..crate::world::CHUNK_SIZE {
+                for block_x_idx in 0..crate::world::CHUNK_SIZE {
+                    let block_worldspace_z = chunk_worldspace_origin_z + block_z_idx;
+                    let block_worldspace_x = chunk_worldspace_origin_x + block_x_idx;
+                    let value = plane_map.get_value(block_worldspace_x, block_worldspace_z);
+                    let value = (value + 1.0) / 2.0;
+                    let height = MAX_TERRAIN_HEIGHT * value;
 
-            log::debug!("{noise_value}");
-
-            // `noise` clamps the value to [-1, 1] but we need it in the range [0, 1] to
-            // build our heightmap.
-            let noise_value = (noise_value + 1.0) / 2.0;
-
-            let height = noise_value * MAX_TERRAIN_HEIGHT;
-            heightmap[z][x] = height as usize;
-        }
-    }
-
-    let chunks = world
-        .chunks
-        .iter_mut()
-        .map(|yx_plane| yx_plane.get_mut(0).unwrap())
-        .flat_map(|row| row.iter_mut());
-
-    // NOT-DONE: This shit is wrong... we don't want to iterate the chunks, as that
-    // will just give us a repeated pattern.
-    for chunk in chunks {
-        for x in 0..crate::world::CHUNK_SIZE {
-            for z in 0..crate::world::CHUNK_SIZE {
-                for y in 0..heightmap[z][x] {
-                    chunk.data[z][y][x] = Some(Block::Grass);
+                    for y in 0..height as usize {
+                        chunk.data[block_z_idx][y][block_x_idx] = Some(Block::Grass);
+                    }
                 }
             }
         }
