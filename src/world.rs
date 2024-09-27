@@ -1,8 +1,8 @@
 pub const CHUNK_SIZE: usize = 16;
 
-pub const WORLD_CHUNK_Z_COUNT: usize = 1;
+pub const WORLD_CHUNK_Z_COUNT: usize = 20;
 pub const WORLD_CHUNK_Y_COUNT: usize = 1;
-pub const WORLD_CHUNK_X_COUNT: usize = 1;
+pub const WORLD_CHUNK_X_COUNT: usize = 20;
 
 pub struct World {
     pub chunks: Vec<Vec<Vec<Chunk>>>,
