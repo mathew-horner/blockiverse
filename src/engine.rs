@@ -7,50 +7,85 @@ use crate::camera::{Camera, CameraController, CameraUniform};
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 use crate::world::World;
 
-const CUBE_VERTEX_OFFSETS: &[[f32; 3]] = &[
+const CUBE_FACES: &[CubeFace] = &[
     // Front Face
-    [0.5, -0.5, 0.5],
-    [-0.5, -0.5, 0.5],
-    [-0.5, 0.5, 0.5],
-    [0.5, -0.5, 0.5],
-    [-0.5, 0.5, 0.5],
-    [0.5, 0.5, 0.5],
+    CubeFace {
+        vertices: [
+            [0.5, -0.5, 0.5],
+            [-0.5, -0.5, 0.5],
+            [-0.5, 0.5, 0.5],
+            [0.5, -0.5, 0.5],
+            [-0.5, 0.5, 0.5],
+            [0.5, 0.5, 0.5],
+        ],
+        normal: [0.0, 0.0, -1.0],
+    },
     // Back Face
-    [0.5, -0.5, -0.5],
-    [0.5, 0.5, -0.5],
-    [-0.5, 0.5, -0.5],
-    [0.5, -0.5, -0.5],
-    [-0.5, 0.5, -0.5],
-    [-0.5, -0.5, -0.5],
+    CubeFace {
+        vertices: [
+            [0.5, -0.5, -0.5],
+            [0.5, 0.5, -0.5],
+            [-0.5, 0.5, -0.5],
+            [0.5, -0.5, -0.5],
+            [-0.5, 0.5, -0.5],
+            [-0.5, -0.5, -0.5],
+        ],
+        normal: [0.0, 0.0, 1.0],
+    },
     // Left Face
-    [-0.5, 0.5, -0.5],
-    [-0.5, 0.5, 0.5],
-    [-0.5, -0.5, 0.5],
-    [-0.5, 0.5, -0.5],
-    [-0.5, -0.5, 0.5],
-    [-0.5, -0.5, -0.5],
+    CubeFace {
+        vertices: [
+            [-0.5, 0.5, -0.5],
+            [-0.5, 0.5, 0.5],
+            [-0.5, -0.5, 0.5],
+            [-0.5, 0.5, -0.5],
+            [-0.5, -0.5, 0.5],
+            [-0.5, -0.5, -0.5],
+        ],
+        normal: [-1.0, 0.0, 0.0],
+    },
     // Right Face
-    [0.5, -0.5, -0.5],
-    [0.5, -0.5, 0.5],
-    [0.5, 0.5, 0.5],
-    [0.5, -0.5, -0.5],
-    [0.5, 0.5, 0.5],
-    [0.5, 0.5, -0.5],
+    CubeFace {
+        vertices: [
+            [0.5, -0.5, -0.5],
+            [0.5, -0.5, 0.5],
+            [0.5, 0.5, 0.5],
+            [0.5, -0.5, -0.5],
+            [0.5, 0.5, 0.5],
+            [0.5, 0.5, -0.5],
+        ],
+        normal: [1.0, 0.0, 0.0],
+    },
     // Top Face
-    [-0.5, 0.5, -0.5],
-    [0.5, 0.5, -0.5],
-    [0.5, 0.5, 0.5],
-    [-0.5, 0.5, -0.5],
-    [0.5, 0.5, 0.5],
-    [-0.5, 0.5, 0.5],
+    CubeFace {
+        vertices: [
+            [-0.5, 0.5, -0.5],
+            [0.5, 0.5, -0.5],
+            [0.5, 0.5, 0.5],
+            [-0.5, 0.5, -0.5],
+            [0.5, 0.5, 0.5],
+            [-0.5, 0.5, 0.5],
+        ],
+        normal: [0.0, 1.0, 0.0],
+    },
     // Bottom Face
-    [0.5, -0.5, -0.5],
-    [-0.5, -0.5, -0.5],
-    [-0.5, -0.5, 0.5],
-    [0.5, -0.5, -0.5],
-    [-0.5, -0.5, 0.5],
-    [0.5, -0.5, 0.5],
+    CubeFace {
+        vertices: [
+            [0.5, -0.5, -0.5],
+            [-0.5, -0.5, -0.5],
+            [-0.5, -0.5, 0.5],
+            [0.5, -0.5, -0.5],
+            [-0.5, -0.5, 0.5],
+            [0.5, -0.5, 0.5],
+        ],
+        normal: [0.0, -1.0, 0.0],
+    },
 ];
+
+struct CubeFace {
+    vertices: [[f32; 3]; 6],
+    normal: [f32; 3],
+}
 
 pub struct Engine<'a> {
     pub size: winit::dpi::PhysicalSize<u32>,
@@ -339,22 +374,25 @@ pub fn load_world(engine: &mut Engine, world: &World) {
                     for (y_offset, b) in a.iter().enumerate() {
                         for (x_offset, block) in b.iter().enumerate() {
                             if let Some(block) = block {
-                                vertices.extend(CUBE_VERTEX_OFFSETS.into_iter().map(|[x, y, z]| {
-                                    Vertex {
-                                        position: [
-                                            (chunk_x_offset * crate::world::CHUNK_SIZE) as f32
-                                                + x_offset as f32
-                                                + *x,
-                                            (chunk_y_offset * crate::world::CHUNK_SIZE) as f32
-                                                + y_offset as f32
-                                                + *y,
-                                            (chunk_z_offset * crate::world::CHUNK_SIZE) as f32
-                                                + z_offset as f32
-                                                + *z,
-                                        ],
-                                        color: block.shader_color(),
+                                for cube_face in CUBE_FACES {
+                                    for [x, y, z] in cube_face.vertices {
+                                        vertices.push(Vertex {
+                                            position: [
+                                                (chunk_x_offset * crate::world::CHUNK_SIZE) as f32
+                                                    + x_offset as f32
+                                                    + x,
+                                                (chunk_y_offset * crate::world::CHUNK_SIZE) as f32
+                                                    + y_offset as f32
+                                                    + y,
+                                                (chunk_z_offset * crate::world::CHUNK_SIZE) as f32
+                                                    + z_offset as f32
+                                                    + z,
+                                            ],
+                                            color: block.shader_color(),
+                                            normal: cube_face.normal,
+                                        })
                                     }
-                                }))
+                                }
                             }
                         }
                     }
