@@ -83,7 +83,7 @@ async fn main() {
         .run(move |event, control_flow| match event {
             Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta }, .. } => {
                 if engine.mouse_pressed {
-                    engine.camera_controller.process_mouse(delta.0, delta.1)
+                    engine.camera.process_mouse(delta.0, delta.1)
                 }
             },
             Event::WindowEvent { ref event, window_id } if window_id == engine.window().id() => {

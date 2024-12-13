@@ -1,11 +1,10 @@
 use std::time::Duration;
 
-use wgpu::util::DeviceExt;
 use winit::event::*;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::Window;
 
-use crate::camera::{self, Camera, CameraController, CameraUniform};
+use crate::camera::Camera;
 use crate::player::Player;
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 use crate::world::World;
@@ -102,12 +101,7 @@ pub struct Engine<'a> {
     render_pipeline: wgpu::RenderPipeline,
     vertex_buffer_layout: wgpu::VertexBufferLayout<'static>,
     vertex_buffers: Vec<VertexBuffer>,
-    camera: Camera,
-    camera_projection: camera::Projection,
-    pub camera_controller: CameraController,
-    camera_uniform: CameraUniform,
-    camera_buffer: wgpu::Buffer,
-    camera_bind_group: wgpu::BindGroup,
+    pub camera: Camera,
     polygon_mode: wgpu::PolygonMode,
     depth_texture: wgpu::Texture,
     pub mouse_pressed: bool,
@@ -160,7 +154,7 @@ impl<'a> Engine<'a> {
             .find(|f| f.is_srgb())
             .unwrap_or(surface_caps.formats[0]);
 
-        let config = wgpu::SurfaceConfiguration {
+        let surface_config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: surface_format,
             width: size.width,
@@ -171,43 +165,7 @@ impl<'a> Engine<'a> {
             view_formats: vec![],
         };
 
-        let camera = camera::Camera::new((0.0, 5.0, 10.0), cgmath::Deg(-90.0), cgmath::Deg(-20.0));
-        let camera_projection =
-            camera::Projection::new(config.width, config.height, cgmath::Deg(45.0), 0.1, 100.0);
-        let camera_controller = camera::CameraController::new(4.0, 0.4);
-
-        let mut camera_uniform = CameraUniform::new();
-        camera_uniform.update_view_proj(&camera, &camera_projection);
-
-        let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Camera Buffer"),
-            contents: bytemuck::cast_slice(&[camera_uniform]),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-
-        let camera_bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                entries: &[wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                }],
-                label: Some("camera_bind_group_layout"),
-            });
-
-        let camera_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            layout: &camera_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: camera_buffer.as_entire_binding(),
-            }],
-            label: Some("camera_bind_group"),
-        });
+        let camera = Camera::new(&device, &surface_config);
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Shader"),
@@ -215,25 +173,12 @@ impl<'a> Engine<'a> {
         });
 
         let vertex_buffer_layout = Vertex::vertex_buffer_layout();
-
-        let depth_texture = create_depth_texture(&device, &config);
-        // let depth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-        //     address_mode_u: wgpu::AddressMode::ClampToEdge,
-        //     address_mode_v: wgpu::AddressMode::ClampToEdge,
-        //     address_mode_w: wgpu::AddressMode::ClampToEdge,
-        //     mag_filter: wgpu::FilterMode::Linear,
-        //     min_filter: wgpu::FilterMode::Linear,
-        //     mipmap_filter: wgpu::FilterMode::Nearest,
-        //     compare: Some(wgpu::CompareFunction::LessEqual),
-        //     lod_min_clamp: 0.0,
-        //     lod_max_clamp: 100.0,
-        //     ..Default::default()
-        // });
+        let depth_texture = create_depth_texture(&device, &surface_config);
 
         let render_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Render Pipeline Layout"),
-                bind_group_layouts: &[&camera_bind_group_layout],
+                bind_group_layouts: &[camera.bind_group_layout()],
                 push_constant_ranges: &[],
             });
 
@@ -243,7 +188,7 @@ impl<'a> Engine<'a> {
             &render_pipeline_layout,
             &shader,
             &vertex_buffer_layout,
-            config.format.clone(),
+            surface_config.format.clone(),
             polygon_mode,
         );
 
@@ -252,18 +197,13 @@ impl<'a> Engine<'a> {
             surface,
             device,
             queue,
-            config,
+            config: surface_config,
             shader,
             render_pipeline_layout,
             render_pipeline,
             vertex_buffer_layout,
             vertex_buffers: Vec::new(),
             camera,
-            camera_projection,
-            camera_controller,
-            camera_buffer,
-            camera_bind_group,
-            camera_uniform,
             depth_texture,
             polygon_mode,
             mouse_pressed: false,
@@ -283,7 +223,7 @@ impl<'a> Engine<'a> {
             self.config.height = new_size.height;
             self.surface.configure(&self.device, &self.config);
             self.depth_texture = create_depth_texture(&self.device, &self.config);
-            self.camera_projection.resize(new_size.width, new_size.height);
+            self.camera.resize(new_size.width, new_size.height);
         }
     }
 
@@ -302,12 +242,12 @@ impl<'a> Engine<'a> {
                     }
                 },
                 other => {
-                    self.camera_controller.process_keyboard(*other, *state)
+                    self.camera.process_keyboard(*other, *state)
                         || self.player.process_keyboard(*other, *state)
                 },
             },
             WindowEvent::MouseWheel { delta, .. } => {
-                self.camera_controller.process_scroll(delta);
+                self.camera.process_scroll(delta);
                 true
             },
             WindowEvent::MouseInput { button: MouseButton::Left, state, .. } => {
@@ -336,13 +276,7 @@ impl<'a> Engine<'a> {
 
     pub fn update(&mut self, dt: Duration) {
         self.player.update();
-        self.camera_controller.update_camera(&mut self.camera, dt);
-        self.camera_uniform.update_view_proj(&self.camera, &self.camera_projection);
-        self.queue.write_buffer(
-            &self.camera_buffer,
-            0,
-            bytemuck::cast_slice(&[self.camera_uniform]),
-        );
+        self.camera.update(dt, &self.queue);
     }
 
     pub fn render(&mut self) -> Result<(), wgpu::SurfaceError> {
@@ -379,7 +313,7 @@ impl<'a> Engine<'a> {
                 timestamp_writes: None,
             });
             render_pass.set_pipeline(&self.render_pipeline);
-            render_pass.set_bind_group(0, &self.camera_bind_group, &[]);
+            render_pass.set_bind_group(0, self.camera.bind_group(), &[]);
 
             for buffer in self.vertex_buffers.iter() {
                 render_pass.set_vertex_buffer(0, buffer.buffer.slice(..));

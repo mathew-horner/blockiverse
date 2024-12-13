@@ -2,10 +2,13 @@ use std::f32::consts::FRAC_PI_2;
 use std::time::Duration;
 
 use cgmath::*;
+use wgpu::util::DeviceExt;
 use winit::dpi::PhysicalPosition;
 use winit::event::*;
 use winit::keyboard::KeyCode;
 
+/// `cgmath` returns a perspective projection matrix in a format meant for OpenGL. WGPU needs a
+/// different format, so we use this matrix to perform the necessary transformation.
 #[rustfmt::skip]
 pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::new(
     1.0, 0.0, 0.0, 0.0,
@@ -16,35 +19,102 @@ pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::new(
 
 const SAFE_FRAC_PI_2: f32 = FRAC_PI_2 - 0.0001;
 
-#[repr(C)]
-#[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct CameraUniform {
-    // view_position: [f32; 4],
-    view_proj: [[f32; 4]; 4],
+/// A free-look camera system.
+pub struct Camera {
+    orientation: Orientation,
+    projection: Projection,
+    controller: Controller,
+    uniform: Uniform,
+    buffer: wgpu::Buffer,
+    bind_group_layout: wgpu::BindGroupLayout,
+    bind_group: wgpu::BindGroup,
 }
 
-impl CameraUniform {
-    pub fn new() -> Self {
-        Self {
-            // view_position: [0.0; 4],
-            view_proj: cgmath::Matrix4::identity().into(),
-        }
+impl Camera {
+    pub fn new(device: &wgpu::Device, surface_config: &wgpu::SurfaceConfiguration) -> Self {
+        let orientation =
+            Orientation::new((0.0, 5.0, 10.0), cgmath::Deg(-90.0), cgmath::Deg(-20.0));
+
+        let projection = Projection::new(
+            surface_config.width,
+            surface_config.height,
+            cgmath::Deg(45.0),
+            0.1,
+            100.0,
+        );
+
+        let controller = Controller::new(4.0, 0.4);
+        let mut uniform = Uniform::new();
+        uniform.update_view_proj(&orientation, &projection);
+
+        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Camera Buffer"),
+            contents: bytemuck::cast_slice(&[uniform]),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+
+        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+            label: Some("Camera Bind Group Layout"),
+        });
+
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            layout: &bind_group_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+            label: Some("Camera Bind Group"),
+        });
+
+        Self { orientation, projection, controller, uniform, buffer, bind_group_layout, bind_group }
     }
 
-    pub fn update_view_proj(&mut self, camera: &Camera, projection: &Projection) {
-        // self.view_position = camera.position.to_homogeneous().into();
-        self.view_proj = (projection.calc_matrix() * camera.calc_matrix()).into()
+    pub fn update(&mut self, dt: Duration, queue: &wgpu::Queue) {
+        self.controller.update_camera(&mut self.orientation, dt);
+        self.uniform.update_view_proj(&self.orientation, &self.projection);
+        queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&[self.uniform]));
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.projection.resize(width, height);
+    }
+
+    pub fn process_keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
+        self.controller.process_keyboard(key, state)
+    }
+
+    pub fn process_mouse(&mut self, mouse_dx: f64, mouse_dy: f64) {
+        self.controller.process_mouse(mouse_dx, mouse_dy);
+    }
+
+    pub fn process_scroll(&mut self, delta: &MouseScrollDelta) {
+        self.controller.process_scroll(delta);
+    }
+
+    pub fn bind_group(&self) -> &wgpu::BindGroup {
+        &self.bind_group
+    }
+
+    pub fn bind_group_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.bind_group_layout
     }
 }
 
 #[derive(Debug)]
-pub struct Camera {
+pub struct Orientation {
     pub position: Point3<f32>,
     yaw: Rad<f32>,
     pitch: Rad<f32>,
 }
 
-impl Camera {
+impl Orientation {
     pub fn new<V: Into<Point3<f32>>, Y: Into<Rad<f32>>, P: Into<Rad<f32>>>(
         position: V,
         yaw: Y,
@@ -86,8 +156,24 @@ impl Projection {
     }
 }
 
+#[repr(C)]
+#[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Uniform {
+    view_proj: [[f32; 4]; 4],
+}
+
+impl Uniform {
+    pub fn new() -> Self {
+        Self { view_proj: cgmath::Matrix4::identity().into() }
+    }
+
+    pub fn update_view_proj(&mut self, camera: &Orientation, projection: &Projection) {
+        self.view_proj = (projection.calc_matrix() * camera.calc_matrix()).into()
+    }
+}
+
 #[derive(Debug)]
-pub struct CameraController {
+pub struct Controller {
     amount_left: f32,
     amount_right: f32,
     amount_forward: f32,
@@ -101,7 +187,7 @@ pub struct CameraController {
     sensitivity: f32,
 }
 
-impl CameraController {
+impl Controller {
     pub fn new(speed: f32, sensitivity: f32) -> Self {
         Self {
             amount_left: 0.0,
@@ -169,7 +255,7 @@ impl CameraController {
         };
     }
 
-    pub fn update_camera(&mut self, camera: &mut Camera, dt: Duration) {
+    pub fn update_camera(&mut self, camera: &mut Orientation, dt: Duration) {
         let dt = dt.as_secs_f32();
 
         // Move forward/backward and left/right
