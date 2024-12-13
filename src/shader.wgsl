@@ -36,10 +36,10 @@ fn vs_main(
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     var object_color = in.color;
-    var light_color = vec3<f32>(1.0, 0.9, 0.8);
+    var light_color = vec3<f32>(0.9, 0.8, 0.7);
     
-    // We don't need (or want) much ambient light, so 0.1 is fine
-    var ambient_strength = 0.1;
+    // We don't need (or want) much ambient light, so this is fine
+    var ambient_strength = 0.2;
     var ambient_color = light_color * ambient_strength;
 
     var normal = normalize(in.normal);
