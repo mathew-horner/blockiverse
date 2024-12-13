@@ -137,12 +137,19 @@ impl CameraController {
                 self.amount_right = amount;
                 true
             },
-            KeyCode::Space => {
+            KeyCode::KeyQ => {
                 self.amount_up = amount;
                 true
             },
-            KeyCode::ShiftLeft => {
+            KeyCode::KeyZ => {
                 self.amount_down = amount;
+                true
+            },
+            KeyCode::ShiftLeft => {
+                match state {
+                    ElementState::Pressed => self.speed *= 10.0,
+                    ElementState::Released => self.speed /= 10.0,
+                };
                 true
             },
             _ => false,
