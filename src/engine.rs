@@ -6,6 +6,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::Window;
 
 use crate::camera::{self, Camera, CameraController, CameraUniform};
+use crate::player::Player;
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 use crate::world::World;
 
@@ -110,6 +111,7 @@ pub struct Engine<'a> {
     polygon_mode: wgpu::PolygonMode,
     depth_texture: wgpu::Texture,
     pub mouse_pressed: bool,
+    player: Player,
 
     // The window must be declared after the surface so
     // it gets dropped after it as the surface contains
@@ -265,6 +267,7 @@ impl<'a> Engine<'a> {
             depth_texture,
             polygon_mode,
             mouse_pressed: false,
+            player: Player::default(),
             window,
         }
     }
@@ -291,10 +294,17 @@ impl<'a> Engine<'a> {
                 ..
             } => match key {
                 KeyCode::KeyF => {
-                    self.next_polygon_mode();
-                    true
+                    if *state == ElementState::Pressed {
+                        self.next_polygon_mode();
+                        true
+                    } else {
+                        false
+                    }
                 },
-                other => self.camera_controller.process_keyboard(*other, *state),
+                other => {
+                    self.camera_controller.process_keyboard(*other, *state)
+                        || self.player.process_keyboard(*other, *state)
+                },
             },
             WindowEvent::MouseWheel { delta, .. } => {
                 self.camera_controller.process_scroll(delta);
@@ -325,6 +335,7 @@ impl<'a> Engine<'a> {
     }
 
     pub fn update(&mut self, dt: Duration) {
+        self.player.update();
         self.camera_controller.update_camera(&mut self.camera, dt);
         self.camera_uniform.update_view_proj(&self.camera, &self.camera_projection);
         self.queue.write_buffer(

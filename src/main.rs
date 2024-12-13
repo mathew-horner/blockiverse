@@ -12,6 +12,7 @@ use crate::world::{Block, World};
 
 mod camera;
 mod engine;
+mod player;
 mod util;
 mod vertex_buffer;
 mod world;
