@@ -86,19 +86,10 @@ impl<'w> Renderer<'w> {
             surface_config.format.clone(),
             polygon_mode,
         );
+        #[rustfmt::skip]
         let renderer = Self {
-            instance,
-            surface,
-            surface_config,
-            adapter,
-            device,
-            queue,
-            shader,
-            depth_texture,
-            polygon_mode,
-            render_pipeline,
-            render_pipeline_layout,
-            vertex_buffer_layout,
+            instance, surface, surface_config, adapter, device, queue, shader, depth_texture,
+            polygon_mode, render_pipeline, render_pipeline_layout, vertex_buffer_layout,
         };
         (renderer, camera)
     }

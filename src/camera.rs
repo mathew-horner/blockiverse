@@ -19,7 +19,6 @@ pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::new(
 
 const SAFE_FRAC_PI_2: f32 = FRAC_PI_2 - 0.0001;
 
-/// A free-look camera system.
 pub struct Camera {
     orientation: Orientation,
     projection: Projection,
@@ -76,8 +75,8 @@ impl Camera {
         Self { orientation, projection, controller, uniform, buffer, bind_group_layout, bind_group }
     }
 
-    pub fn update(&mut self, dt: Duration, queue: &wgpu::Queue) {
-        self.controller.update_camera(&mut self.orientation, dt);
+    pub fn update(&mut self, delta_time: Duration, queue: &wgpu::Queue) {
+        self.controller.update(&mut self.orientation, delta_time);
         self.uniform.update_view_proj(&self.orientation, &self.projection);
         queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&[self.uniform]));
     }
@@ -86,16 +85,16 @@ impl Camera {
         self.projection.resize(width, height);
     }
 
-    pub fn process_keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
-        self.controller.process_keyboard(key, state)
+    pub fn keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
+        self.controller.keyboard(key, state)
     }
 
-    pub fn process_mouse(&mut self, mouse_dx: f64, mouse_dy: f64) {
-        self.controller.process_mouse(mouse_dx, mouse_dy);
+    pub fn mouse(&mut self, mouse_dx: f64, mouse_dy: f64) {
+        self.controller.mouse(mouse_dx, mouse_dy);
     }
 
-    pub fn process_scroll(&mut self, delta: &MouseScrollDelta) {
-        self.controller.process_scroll(delta);
+    pub fn scroll(&mut self, delta: &MouseScrollDelta) {
+        self.controller.scroll(delta);
     }
 
     pub fn bind_group(&self) -> &wgpu::BindGroup {
@@ -204,7 +203,7 @@ impl Controller {
         }
     }
 
-    pub fn process_keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
+    pub fn keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
         let amount = if state == ElementState::Pressed { 1.0 } else { 0.0 };
         match key {
             KeyCode::KeyW => {
@@ -242,12 +241,12 @@ impl Controller {
         }
     }
 
-    pub fn process_mouse(&mut self, mouse_dx: f64, mouse_dy: f64) {
+    pub fn mouse(&mut self, mouse_dx: f64, mouse_dy: f64) {
         self.rotate_horizontal = mouse_dx as f32;
         self.rotate_vertical = mouse_dy as f32;
     }
 
-    pub fn process_scroll(&mut self, delta: &MouseScrollDelta) {
+    pub fn scroll(&mut self, delta: &MouseScrollDelta) {
         self.scroll = match delta {
             // I'm assuming a line is about 100 pixels
             MouseScrollDelta::LineDelta(_, scroll) => -scroll * 0.5,
@@ -255,15 +254,16 @@ impl Controller {
         };
     }
 
-    pub fn update_camera(&mut self, camera: &mut Orientation, dt: Duration) {
-        let dt = dt.as_secs_f32();
+    pub fn update(&mut self, camera: &mut Orientation, delta_time: Duration) {
+        let delta_secs = delta_time.as_secs_f32();
 
         // Move forward/backward and left/right
         let (yaw_sin, yaw_cos) = camera.yaw.0.sin_cos();
         let forward = Vector3::new(yaw_cos, 0.0, yaw_sin).normalize();
         let right = Vector3::new(-yaw_sin, 0.0, yaw_cos).normalize();
-        camera.position += forward * (self.amount_forward - self.amount_backward) * self.speed * dt;
-        camera.position += right * (self.amount_right - self.amount_left) * self.speed * dt;
+        camera.position +=
+            forward * (self.amount_forward - self.amount_backward) * self.speed * delta_secs;
+        camera.position += right * (self.amount_right - self.amount_left) * self.speed * delta_secs;
 
         // Move in/out (aka. "zoom")
         // Note: this isn't an actual zoom. The camera's position
@@ -272,16 +272,16 @@ impl Controller {
         let (pitch_sin, pitch_cos) = camera.pitch.0.sin_cos();
         let scrollward =
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
-        camera.position += scrollward * self.scroll * self.speed * self.sensitivity * dt;
+        camera.position += scrollward * self.scroll * self.speed * self.sensitivity * delta_secs;
         self.scroll = 0.0;
 
         // Move up/down. Since we don't use roll, we can just
         // modify the y coordinate directly.
-        camera.position.y += (self.amount_up - self.amount_down) * self.speed * dt;
+        camera.position.y += (self.amount_up - self.amount_down) * self.speed * delta_secs;
 
         // Rotate
-        camera.yaw += Rad(self.rotate_horizontal) * self.sensitivity * dt;
-        camera.pitch += Rad(-self.rotate_vertical) * self.sensitivity * dt;
+        camera.yaw += Rad(self.rotate_horizontal) * self.sensitivity * delta_secs;
+        camera.pitch += Rad(-self.rotate_vertical) * self.sensitivity * delta_secs;
 
         // If process_mouse isn't called every frame, these values
         // will not get set to zero, and the camera will rotate

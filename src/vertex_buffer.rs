@@ -1,10 +1,11 @@
-/// A vertex buffer entry.
-///
-/// This struct is the "triangle list" primitive that is used in the vertex
-/// buffers in the engine.
-///
-/// You can write a slice of these to a vertex buffer by using
-/// `bytemuck::cast_slice`.
+pub struct VertexBuffer {
+    pub buffer: wgpu::Buffer,
+    /// Each vertex buffer is tied to exactly one `Chunk`, with this id.
+    pub chunk_id: u32,
+    /// The number of [`Vertex`] objects that are currently in the buffer.
+    pub count: u32,
+}
+
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
@@ -37,16 +38,4 @@ impl Vertex {
             ],
         }
     }
-}
-
-pub struct VertexBuffer {
-    pub buffer: wgpu::Buffer,
-
-    /// Each vertex buffer is tied to exactly one `Chunk`.
-    pub chunk_id: u32,
-
-    /// The number of [`Vertex`] objects that are currently in the buffer.
-    ///
-    /// [`wgpu::Buffer`] doesn't seem to track this, so we do it here.
-    pub count: u32,
 }

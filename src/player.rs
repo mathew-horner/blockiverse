@@ -4,10 +4,10 @@ use winit::keyboard::KeyCode;
 
 pub struct Player {
     position: Point3<f32>,
-    amount_forward: f32,
-    amount_backward: f32,
-    amount_left: f32,
-    amount_right: f32,
+    moving_forward: bool,
+    moving_backward: bool,
+    moving_left: bool,
+    moving_right: bool,
 }
 
 impl Default for Player {
@@ -16,32 +16,31 @@ impl Default for Player {
         position.y += 1.0;
         Self {
             position,
-            amount_forward: 0.0,
-            amount_backward: 0.0,
-            amount_left: 0.0,
-            amount_right: 0.0,
+            moving_forward: false,
+            moving_backward: false,
+            moving_left: false,
+            moving_right: false,
         }
     }
 }
 
 impl Player {
-    pub fn process_keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
-        let amount = if state == ElementState::Pressed { 1.0 } else { 0.0 };
+    pub fn keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
         match key {
             KeyCode::ArrowUp => {
-                self.amount_forward = amount;
+                self.moving_forward = true;
                 true
             },
             KeyCode::ArrowDown => {
-                self.amount_backward = amount;
+                self.moving_backward = true;
                 true
             },
             KeyCode::ArrowLeft => {
-                self.amount_left = amount;
+                self.moving_left = true;
                 true
             },
             KeyCode::ArrowRight => {
-                self.amount_right = amount;
+                self.moving_right = true;
                 true
             },
             _ => false,
@@ -49,7 +48,11 @@ impl Player {
     }
 
     pub fn update(&mut self) {
-        self.position += Vector3::new(1.0, 0.0, 0.0) * (self.amount_forward - self.amount_backward);
-        self.position += Vector3::new(0.0, 1.0, 0.0) * (self.amount_left - self.amount_right);
+        let amount_forward = if self.moving_forward { 1.0 } else { 0.0 };
+        let amount_backward = if self.moving_backward { 1.0 } else { 0.0 };
+        let amount_left = if self.moving_left { 1.0 } else { 0.0 };
+        let amount_right = if self.moving_right { 1.0 } else { 0.0 };
+        self.position += Vector3::new(1.0, 0.0, 0.0) * (amount_forward - amount_backward);
+        self.position += Vector3::new(0.0, 1.0, 0.0) * (amount_left - amount_right);
     }
 }

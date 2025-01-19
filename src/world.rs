@@ -8,21 +8,22 @@ pub struct World {
     pub chunks: Vec<Vec<Vec<Chunk>>>,
 }
 
-impl World {
-    pub fn empty() -> Self {
+impl Default for World {
+    fn default() -> Self {
         let mut id = 0;
-        #[rustfmt::skip]
         let chunks = (0..WORLD_CHUNK_Z_COUNT)
-            .map(|_| (0..WORLD_CHUNK_Y_COUNT)
-                .map(|_| (0..WORLD_CHUNK_X_COUNT)
+            .map(|_| {
+                (0..WORLD_CHUNK_Y_COUNT)
                     .map(|_| {
-                        id += 1;
-                        Chunk::new(id)
+                        (0..WORLD_CHUNK_X_COUNT)
+                            .map(|_| {
+                                id += 1;
+                                Chunk::new(id)
+                            })
+                            .collect()
                     })
                     .collect()
-                )
-                .collect()
-            )
+            })
             .collect();
 
         Self { chunks }
