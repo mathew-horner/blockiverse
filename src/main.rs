@@ -22,7 +22,7 @@ async fn main() {
     env_logger::init();
 
     let event_loop = EventLoop::new().unwrap();
-    let window = WindowBuilder::new().with_title("my-craft").build(&event_loop).unwrap();
+    let window = WindowBuilder::new().with_title("blockiverse").build(&event_loop).unwrap();
     let mut window_size = window.inner_size();
 
     let (mut renderer, mut camera) = Renderer::init(&window).await;
