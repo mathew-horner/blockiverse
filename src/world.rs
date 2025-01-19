@@ -1,3 +1,11 @@
+use cgmath::Vector3;
+use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
+use noise::Perlin;
+
+use crate::cube::CUBE_FACES;
+use crate::renderer::Renderer;
+use crate::vertex_buffer::{Vertex, VertexBuffer};
+
 pub const CHUNK_SIZE: usize = 16;
 
 pub const WORLD_CHUNK_Z_COUNT: usize = 20;
@@ -6,6 +14,16 @@ pub const WORLD_CHUNK_X_COUNT: usize = 20;
 
 pub struct World {
     pub chunks: Vec<Vec<Vec<Chunk>>>,
+}
+
+impl World {
+    fn iter_chunks(&self) -> impl Iterator<Item = (&Chunk, Vector3<usize>)> {
+        self.chunks.iter().enumerate().flat_map(|(z, a)| {
+            a.iter().enumerate().flat_map(move |(y, b)| {
+                b.iter().enumerate().map(move |(x, chunk)| (chunk, Vector3::new(x, y, z)))
+            })
+        })
+    }
 }
 
 impl Default for World {
@@ -39,8 +57,20 @@ impl Chunk {
     fn new(id: u32) -> Self {
         Self { id, data: Default::default() }
     }
+
+    fn iter_blocks(&self) -> impl Iterator<Item = (&Block, Vector3<usize>)> {
+        self.data.iter().enumerate().flat_map(|(z, a)| {
+            a.iter().enumerate().flat_map(move |(y, b)| {
+                b.iter().enumerate().filter_map(move |(x, block)| {
+                    // filter out None blocks
+                    block.as_ref().map(|block| (block, Vector3::new(x, y, z)))
+                })
+            })
+        })
+    }
 }
 
+#[expect(unused)]
 pub enum Block {
     Grass = 1,
     Dirt,
@@ -53,4 +83,100 @@ impl Block {
             Self::Dirt => [0.6, 0.2, 0.2],
         }
     }
+}
+
+#[expect(unused)]
+pub fn flat_grassy_world(world: &mut World) {
+    let chunks = world
+        .chunks
+        .iter_mut()
+        .map(|yx_plane| yx_plane.get_mut(0).unwrap())
+        .flat_map(|row| row.iter_mut());
+
+    for chunk in chunks {
+        for x in 0..CHUNK_SIZE {
+            for z in 0..CHUNK_SIZE {
+                chunk.data[z][0][x] = Some(Block::Grass);
+            }
+        }
+    }
+}
+
+pub fn perlin_world(world: &mut World) {
+    const MAX_TERRAIN_HEIGHT: f64 = 16.0;
+
+    let perlin = Perlin::default();
+    let world_x_size = WORLD_CHUNK_X_COUNT * CHUNK_SIZE;
+    let world_z_size = WORLD_CHUNK_Z_COUNT * CHUNK_SIZE;
+    let plane_map = PlaneMapBuilder::new(perlin).set_size(world_x_size, world_z_size).build();
+
+    for chunk_z_idx in 0..WORLD_CHUNK_Z_COUNT {
+        for chunk_x_idx in 0..WORLD_CHUNK_X_COUNT {
+            let chunk = &mut world.chunks[chunk_z_idx][0][chunk_x_idx];
+            let chunk_worldspace_origin_z = chunk_z_idx * CHUNK_SIZE;
+            let chunk_worldspace_origin_x = chunk_x_idx * CHUNK_SIZE;
+
+            for block_z_idx in 0..CHUNK_SIZE {
+                for block_x_idx in 0..CHUNK_SIZE {
+                    let block_worldspace_z = chunk_worldspace_origin_z + block_z_idx;
+                    let block_worldspace_x = chunk_worldspace_origin_x + block_x_idx;
+                    let value = plane_map.get_value(block_worldspace_x, block_worldspace_z);
+                    let value = (value + 1.0) / 2.0;
+                    let height = MAX_TERRAIN_HEIGHT * value;
+
+                    for y in 0..height as usize {
+                        chunk.data[block_z_idx][y][block_x_idx] = Some(Block::Grass);
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn load_world(renderer: &Renderer, world: &World) -> Vec<VertexBuffer> {
+    const VERTEX_BUFFER_CAPACITY: usize = 65536 * 4;
+
+    let mut vertex_buffers = Vec::new();
+
+    fn vertex_dimension(chunk_offset: usize, block_offset: usize, vertex_pos: f32) -> f32 {
+        (chunk_offset * CHUNK_SIZE) as f32 + block_offset as f32 + vertex_pos
+    }
+
+    for (chunk, chunk_offset) in world.iter_chunks() {
+        let vertex_buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Vertex Buffer"),
+            size: (std::mem::size_of::<Vertex>() * VERTEX_BUFFER_CAPACITY) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let mut vertices = Vec::new();
+
+        for (block, block_offset) in chunk.iter_blocks() {
+            for cube_face in CUBE_FACES {
+                for [x, y, z] in cube_face.vertices {
+                    vertices.push(Vertex {
+                        position: [
+                            vertex_dimension(chunk_offset.x, block_offset.x, x),
+                            vertex_dimension(chunk_offset.y, block_offset.y, y),
+                            vertex_dimension(chunk_offset.z, block_offset.z, z),
+                        ],
+                        color: block.shader_color(),
+                        normal: cube_face.normal,
+                    })
+                }
+            }
+        }
+
+        renderer.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
+        renderer.queue.submit([]);
+
+        vertex_buffers.push(VertexBuffer {
+            buffer: vertex_buffer,
+            chunk_id: chunk.id,
+            count: vertices.len() as u32,
+        });
+    }
+
+    vertex_buffers
 }

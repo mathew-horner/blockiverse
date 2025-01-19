@@ -1,3 +1,4 @@
+#[expect(unused)]
 pub struct VertexBuffer {
     pub buffer: wgpu::Buffer,
     /// Each vertex buffer is tied to exactly one `Chunk`, with this id.

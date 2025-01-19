@@ -25,8 +25,8 @@ pub struct Camera {
     controller: Controller,
     uniform: Uniform,
     buffer: wgpu::Buffer,
-    bind_group_layout: wgpu::BindGroupLayout,
-    bind_group: wgpu::BindGroup,
+    pub bind_group_layout: wgpu::BindGroupLayout,
+    pub bind_group: wgpu::BindGroup,
 }
 
 impl Camera {
@@ -95,14 +95,6 @@ impl Camera {
 
     pub fn scroll(&mut self, delta: &MouseScrollDelta) {
         self.controller.scroll(delta);
-    }
-
-    pub fn bind_group(&self) -> &wgpu::BindGroup {
-        &self.bind_group
-    }
-
-    pub fn bind_group_layout(&self) -> &wgpu::BindGroupLayout {
-        &self.bind_group_layout
     }
 }
 

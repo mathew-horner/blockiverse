@@ -1,104 +1,21 @@
 use std::time::Instant;
 
-use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
-use noise::Perlin;
-use player::Player;
-use renderer::Renderer;
-use vertex_buffer::{Vertex, VertexBuffer};
 use winit::event::*;
 use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::WindowBuilder;
-use world::{CHUNK_SIZE, WORLD_CHUNK_X_COUNT, WORLD_CHUNK_Z_COUNT};
 
-use crate::world::{Block, World};
+use crate::player::Player;
+use crate::renderer::Renderer;
+use crate::world::{load_world, perlin_world, World};
 
 mod camera;
+mod cube;
 mod player;
 mod renderer;
 mod util;
 mod vertex_buffer;
 mod world;
-
-const CUBE_FACES: &[CubeFace] = &[
-    // Front Face
-    CubeFace {
-        vertices: [
-            [0.5, -0.5, 0.5],
-            [-0.5, -0.5, 0.5],
-            [-0.5, 0.5, 0.5],
-            [0.5, -0.5, 0.5],
-            [-0.5, 0.5, 0.5],
-            [0.5, 0.5, 0.5],
-        ],
-        normal: [0.0, 0.0, -1.0],
-    },
-    // Back Face
-    CubeFace {
-        vertices: [
-            [0.5, -0.5, -0.5],
-            [0.5, 0.5, -0.5],
-            [-0.5, 0.5, -0.5],
-            [0.5, -0.5, -0.5],
-            [-0.5, 0.5, -0.5],
-            [-0.5, -0.5, -0.5],
-        ],
-        normal: [0.0, 0.0, 1.0],
-    },
-    // Left Face
-    CubeFace {
-        vertices: [
-            [-0.5, 0.5, -0.5],
-            [-0.5, 0.5, 0.5],
-            [-0.5, -0.5, 0.5],
-            [-0.5, 0.5, -0.5],
-            [-0.5, -0.5, 0.5],
-            [-0.5, -0.5, -0.5],
-        ],
-        normal: [-1.0, 0.0, 0.0],
-    },
-    // Right Face
-    CubeFace {
-        vertices: [
-            [0.5, -0.5, -0.5],
-            [0.5, -0.5, 0.5],
-            [0.5, 0.5, 0.5],
-            [0.5, -0.5, -0.5],
-            [0.5, 0.5, 0.5],
-            [0.5, 0.5, -0.5],
-        ],
-        normal: [1.0, 0.0, 0.0],
-    },
-    // Top Face
-    CubeFace {
-        vertices: [
-            [-0.5, 0.5, -0.5],
-            [0.5, 0.5, -0.5],
-            [0.5, 0.5, 0.5],
-            [-0.5, 0.5, -0.5],
-            [0.5, 0.5, 0.5],
-            [-0.5, 0.5, 0.5],
-        ],
-        normal: [0.0, 1.0, 0.0],
-    },
-    // Bottom Face
-    CubeFace {
-        vertices: [
-            [0.5, -0.5, -0.5],
-            [-0.5, -0.5, -0.5],
-            [-0.5, -0.5, 0.5],
-            [0.5, -0.5, -0.5],
-            [-0.5, -0.5, 0.5],
-            [0.5, -0.5, 0.5],
-        ],
-        normal: [0.0, -1.0, 0.0],
-    },
-];
-
-struct CubeFace {
-    vertices: [[f32; 3]; 6],
-    normal: [f32; 3],
-}
 
 #[tokio::main]
 async fn main() {
@@ -124,9 +41,9 @@ async fn main() {
 
     event_loop
         .run(|event, control_flow| match event {
-            Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta }, .. } => {
+            Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta: (dx, dy) }, .. } => {
                 if mouse_pressed {
-                    camera.mouse(delta.0, delta.1)
+                    camera.mouse(dx, dy);
                 }
             },
             Event::WindowEvent { window_id, .. } if window_id != window.id() => {},
@@ -205,108 +122,4 @@ async fn main() {
             _ => {},
         })
         .unwrap();
-}
-
-#[allow(unused)]
-fn flat_grassy_world(world: &mut World) {
-    let chunks = world
-        .chunks
-        .iter_mut()
-        .map(|yx_plane| yx_plane.get_mut(0).unwrap())
-        .flat_map(|row| row.iter_mut());
-
-    for chunk in chunks {
-        for x in 0..CHUNK_SIZE {
-            for z in 0..CHUNK_SIZE {
-                chunk.data[z][0][x] = Some(Block::Grass);
-            }
-        }
-    }
-}
-
-fn perlin_world(world: &mut World) {
-    const MAX_TERRAIN_HEIGHT: f64 = 16.0;
-
-    let perlin = Perlin::default();
-    let world_x_size = WORLD_CHUNK_X_COUNT * CHUNK_SIZE;
-    let world_z_size = WORLD_CHUNK_Z_COUNT * CHUNK_SIZE;
-    let plane_map = PlaneMapBuilder::new(perlin).set_size(world_x_size, world_z_size).build();
-
-    for chunk_z_idx in 0..WORLD_CHUNK_Z_COUNT {
-        for chunk_x_idx in 0..WORLD_CHUNK_X_COUNT {
-            let chunk = &mut world.chunks[chunk_z_idx][0][chunk_x_idx];
-            let chunk_worldspace_origin_z = chunk_z_idx * CHUNK_SIZE;
-            let chunk_worldspace_origin_x = chunk_x_idx * CHUNK_SIZE;
-
-            for block_z_idx in 0..CHUNK_SIZE {
-                for block_x_idx in 0..CHUNK_SIZE {
-                    let block_worldspace_z = chunk_worldspace_origin_z + block_z_idx;
-                    let block_worldspace_x = chunk_worldspace_origin_x + block_x_idx;
-                    let value = plane_map.get_value(block_worldspace_x, block_worldspace_z);
-                    let value = (value + 1.0) / 2.0;
-                    let height = MAX_TERRAIN_HEIGHT * value;
-
-                    for y in 0..height as usize {
-                        chunk.data[block_z_idx][y][block_x_idx] = Some(Block::Grass);
-                    }
-                }
-            }
-        }
-    }
-}
-
-pub fn load_world(renderer: &Renderer, world: &World) -> Vec<VertexBuffer> {
-    const VERTEX_BUFFER_CAPACITY: usize = 65536 * 4;
-
-    let mut vertex_buffers = Vec::new();
-
-    fn vertex_dimension(chunk_offset: usize, block_offset: usize, vertex_pos: f32) -> f32 {
-        (chunk_offset * CHUNK_SIZE) as f32 + block_offset as f32 + vertex_pos
-    }
-
-    for (chunk_z_offset, a) in world.chunks.iter().enumerate() {
-        for (chunk_y_offset, b) in a.iter().enumerate() {
-            for (chunk_x_offset, chunk) in b.iter().enumerate() {
-                let vertex_buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Vertex Buffer"),
-                    size: (std::mem::size_of::<Vertex>() * VERTEX_BUFFER_CAPACITY) as u64,
-                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                });
-
-                let mut vertices = Vec::new();
-
-                for (z_offset, a) in chunk.data.iter().enumerate() {
-                    for (y_offset, b) in a.iter().enumerate() {
-                        // flatten to filter out None blocks
-                        for (x_offset, block) in b.iter().flatten().enumerate() {
-                            for cube_face in CUBE_FACES {
-                                for [x, y, z] in cube_face.vertices {
-                                    vertices.push(Vertex {
-                                        position: [
-                                            vertex_dimension(chunk_x_offset, x_offset, x),
-                                            vertex_dimension(chunk_y_offset, y_offset, y),
-                                            vertex_dimension(chunk_z_offset, z_offset, z),
-                                        ],
-                                        color: block.shader_color(),
-                                        normal: cube_face.normal,
-                                    })
-                                }
-                            }
-                        }
-                    }
-                }
-
-                renderer.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
-                renderer.queue.submit([]);
-
-                vertex_buffers.push(VertexBuffer {
-                    buffer: vertex_buffer,
-                    chunk_id: chunk.id,
-                    count: vertices.len() as u32,
-                });
-            }
-        }
-    }
-    vertex_buffers
 }

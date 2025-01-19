@@ -4,6 +4,7 @@ use winit::window::Window;
 use crate::camera::Camera;
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 
+#[expect(unused)]
 pub struct Renderer<'w> {
     pub instance: wgpu::Instance,
     pub surface: wgpu::Surface<'w>,
@@ -74,7 +75,7 @@ impl<'w> Renderer<'w> {
         let render_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Render Pipeline Layout"),
-                bind_group_layouts: &[camera.bind_group_layout()],
+                bind_group_layouts: &[&camera.bind_group_layout],
                 push_constant_ranges: &[],
             });
         let polygon_mode = wgpu::PolygonMode::Fill;
@@ -116,7 +117,7 @@ impl<'w> Renderer<'w> {
                     view: &color_attachment_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }),
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -132,7 +133,7 @@ impl<'w> Renderer<'w> {
                 timestamp_writes: None,
             });
             render_pass.set_pipeline(&self.render_pipeline);
-            render_pass.set_bind_group(0, camera.bind_group(), &[]);
+            render_pass.set_bind_group(0, &camera.bind_group, &[]);
 
             for buffer in vertex_buffers.iter() {
                 render_pass.set_vertex_buffer(0, buffer.buffer.slice(..));
