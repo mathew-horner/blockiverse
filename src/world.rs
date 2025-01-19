@@ -169,7 +169,6 @@ pub fn load_world(renderer: &Renderer, world: &World) -> Vec<VertexBuffer> {
         }
 
         renderer.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
-        renderer.queue.submit([]);
 
         vertex_buffers.push(VertexBuffer {
             buffer: vertex_buffer,
@@ -178,5 +177,6 @@ pub fn load_world(renderer: &Renderer, world: &World) -> Vec<VertexBuffer> {
         });
     }
 
+    renderer.queue.submit([]);
     vertex_buffers
 }
