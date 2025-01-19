@@ -48,11 +48,18 @@ impl Player {
     }
 
     pub fn update(&mut self) {
-        let amount_forward = if self.moving_forward { 1.0 } else { 0.0 };
-        let amount_backward = if self.moving_backward { 1.0 } else { 0.0 };
-        let amount_left = if self.moving_left { 1.0 } else { 0.0 };
-        let amount_right = if self.moving_right { 1.0 } else { 0.0 };
-        self.position += Vector3::new(1.0, 0.0, 0.0) * (amount_forward - amount_backward);
-        self.position += Vector3::new(0.0, 1.0, 0.0) * (amount_left - amount_right);
+        #[inline]
+        fn amount(is_moving: bool) -> f32 {
+            if is_moving {
+                1.0
+            } else {
+                0.0
+            }
+        }
+
+        let amount_x = amount(self.moving_forward) - amount(self.moving_backward);
+        let amount_y = amount(self.moving_left) - amount(self.moving_right);
+        self.position += Vector3::unit_x() * amount_x;
+        self.position += Vector3::unit_y() * amount_y;
     }
 }
