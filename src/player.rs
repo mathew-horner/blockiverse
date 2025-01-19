@@ -28,19 +28,19 @@ impl Player {
     pub fn keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
         match key {
             KeyCode::ArrowUp => {
-                self.moving_forward = true;
+                self.moving_forward = state.is_pressed();
                 true
             },
             KeyCode::ArrowDown => {
-                self.moving_backward = true;
+                self.moving_backward = state.is_pressed();
                 true
             },
             KeyCode::ArrowLeft => {
-                self.moving_left = true;
+                self.moving_left = state.is_pressed();
                 true
             },
             KeyCode::ArrowRight => {
-                self.moving_right = true;
+                self.moving_right = state.is_pressed();
                 true
             },
             _ => false,
