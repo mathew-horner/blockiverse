@@ -126,76 +126,74 @@ async fn main() {
                     camera.process_mouse(delta.0, delta.1)
                 }
             },
-            Event::WindowEvent { ref event, window_id: target_window_id }
-                if target_window_id == window_id =>
-            {
-                match event {
-                    WindowEvent::CloseRequested
-                    | WindowEvent::KeyboardInput {
-                        event:
-                            KeyEvent {
-                                state: ElementState::Pressed,
-                                physical_key: PhysicalKey::Code(KeyCode::Escape),
-                                ..
-                            },
-                        ..
-                    } => control_flow.exit(),
-                    WindowEvent::KeyboardInput {
-                        event: KeyEvent { physical_key: PhysicalKey::Code(key), state, .. },
-                        ..
-                    } => match key {
-                        KeyCode::KeyF => {
-                            if *state == ElementState::Pressed {
-                                renderer.toggle_polygon_mode();
-                            }
+            Event::WindowEvent { window_id: target_window_id, .. }
+                if target_window_id != window_id => {},
+            Event::WindowEvent { ref event, .. } => match event {
+                WindowEvent::CloseRequested
+                | WindowEvent::KeyboardInput {
+                    event:
+                        KeyEvent {
+                            state: ElementState::Pressed,
+                            physical_key: PhysicalKey::Code(KeyCode::Escape),
+                            ..
                         },
-                        other => {
-                            _ = camera.process_keyboard(*other, *state)
-                                || player.process_keyboard(*other, *state);
-                        },
-                    },
-                    WindowEvent::MouseWheel { delta, .. } => {
-                        camera.process_scroll(delta);
-                    },
-                    WindowEvent::MouseInput { button: MouseButton::Left, state, .. } => {
-                        mouse_pressed = *state == ElementState::Pressed;
-                    },
-                    WindowEvent::Resized(physical_size) => {
-                        log::info!("physical_size: {physical_size:?}");
-                        surface_configured = true;
-                        window_size = physical_size.to_owned();
-                        renderer.resize(window_size.clone());
-                        camera.resize(physical_size.width, physical_size.height);
-                    },
-                    WindowEvent::RedrawRequested => {
-                        window.request_redraw();
-                        if !surface_configured {
-                            return;
-                        }
-
-                        let now = Instant::now();
-                        let dt = now - last_render_time;
-                        last_render_time = now;
-                        player.update();
-                        camera.update(dt, &renderer.queue);
-
-                        match renderer.render(&camera, &vertex_buffers) {
-                            Ok(_) => {},
-                            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                                renderer.resize(window_size.clone());
-                                camera.resize(window_size.width, window_size.height);
-                            },
-                            Err(wgpu::SurfaceError::OutOfMemory) => {
-                                log::error!("OutOfMemory");
-                                control_flow.exit();
-                            },
-                            Err(wgpu::SurfaceError::Timeout) => {
-                                log::warn!("Surface timeout")
-                            },
+                    ..
+                } => control_flow.exit(),
+                WindowEvent::KeyboardInput {
+                    event: KeyEvent { physical_key: PhysicalKey::Code(key), state, .. },
+                    ..
+                } => match key {
+                    KeyCode::KeyF => {
+                        if *state == ElementState::Pressed {
+                            renderer.toggle_polygon_mode();
                         }
                     },
-                    _ => {},
-                }
+                    other => {
+                        _ = camera.process_keyboard(*other, *state)
+                            || player.process_keyboard(*other, *state);
+                    },
+                },
+                WindowEvent::MouseWheel { delta, .. } => {
+                    camera.process_scroll(delta);
+                },
+                WindowEvent::MouseInput { button: MouseButton::Left, state, .. } => {
+                    mouse_pressed = *state == ElementState::Pressed;
+                },
+                WindowEvent::Resized(physical_size) => {
+                    log::info!("physical_size: {physical_size:?}");
+                    surface_configured = true;
+                    window_size = physical_size.to_owned();
+                    renderer.resize(window_size.clone());
+                    camera.resize(physical_size.width, physical_size.height);
+                },
+                WindowEvent::RedrawRequested => {
+                    window.request_redraw();
+                    if !surface_configured {
+                        return;
+                    }
+
+                    let now = Instant::now();
+                    let dt = now - last_render_time;
+                    last_render_time = now;
+                    player.update();
+                    camera.update(dt, &renderer.queue);
+
+                    match renderer.render(&camera, &vertex_buffers) {
+                        Ok(_) => {},
+                        Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                            renderer.resize(window_size.clone());
+                            camera.resize(window_size.width, window_size.height);
+                        },
+                        Err(wgpu::SurfaceError::OutOfMemory) => {
+                            log::error!("OutOfMemory");
+                            control_flow.exit();
+                        },
+                        Err(wgpu::SurfaceError::Timeout) => {
+                            log::warn!("Surface timeout")
+                        },
+                    }
+                },
+                _ => {},
             },
             _ => {},
         })
