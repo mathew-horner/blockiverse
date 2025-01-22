@@ -3,7 +3,6 @@ use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
 use noise::Perlin;
 
 use crate::cube::CUBE_FACES;
-use crate::renderer::Renderer;
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 
 pub const CHUNK_SIZE: usize = 16;
@@ -133,7 +132,7 @@ pub fn perlin_world(world: &mut World) {
     }
 }
 
-pub fn load_world(renderer: &Renderer, world: &World) -> Vec<VertexBuffer> {
+pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<VertexBuffer> {
     const VERTEX_BUFFER_CAPACITY: usize = 65536 * 4;
 
     let mut vertex_buffers = Vec::new();
@@ -143,7 +142,7 @@ pub fn load_world(renderer: &Renderer, world: &World) -> Vec<VertexBuffer> {
     }
 
     for (chunk, chunk_offset) in world.iter_chunks() {
-        let vertex_buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+        let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Vertex Buffer"),
             size: (std::mem::size_of::<Vertex>() * VERTEX_BUFFER_CAPACITY) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
@@ -168,7 +167,7 @@ pub fn load_world(renderer: &Renderer, world: &World) -> Vec<VertexBuffer> {
             }
         }
 
-        renderer.queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
+        queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
 
         vertex_buffers.push(VertexBuffer {
             buffer: vertex_buffer,
@@ -177,6 +176,6 @@ pub fn load_world(renderer: &Renderer, world: &World) -> Vec<VertexBuffer> {
         });
     }
 
-    renderer.queue.submit([]);
+    queue.submit([]);
     vertex_buffers
 }

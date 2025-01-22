@@ -1,106 +1,70 @@
-use winit::dpi::PhysicalSize;
-use winit::window::Window;
-
 use crate::camera::Camera;
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 
-#[expect(unused)]
-pub struct Renderer<'w> {
-    pub instance: wgpu::Instance,
-    pub surface: wgpu::Surface<'w>,
-    pub surface_config: wgpu::SurfaceConfiguration,
-    pub adapter: wgpu::Adapter,
-    pub device: wgpu::Device,
-    pub queue: wgpu::Queue,
+pub struct VoxelGraphics<'a> {
     pub shader: wgpu::ShaderModule,
     pub depth_texture: wgpu::Texture,
     pub polygon_mode: wgpu::PolygonMode,
     pub render_pipeline: wgpu::RenderPipeline,
     pub render_pipeline_layout: wgpu::PipelineLayout,
-    pub vertex_buffer_layout: wgpu::VertexBufferLayout<'w>,
+    pub vertex_buffer_layout: wgpu::VertexBufferLayout<'static>,
+
+    device: &'a wgpu::Device,
+    queue: &'a wgpu::Queue,
+
+    // This is copied from the wgpu::SurfaceConfiguration at init time under the assumption that it
+    // is never mutated.
+    surface_format: wgpu::TextureFormat,
 }
 
-impl<'w> Renderer<'w> {
-    pub async fn init(window: &'w Window) -> (Self, Camera) {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::PRIMARY,
-            ..Default::default()
-        });
-        let surface = instance.create_surface(window).unwrap();
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::default(),
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-            })
-            .await
-            .unwrap();
-        let (device, queue) = adapter
-            .request_device(
-                &wgpu::DeviceDescriptor {
-                    label: None,
-                    required_features: wgpu::Features::POLYGON_MODE_LINE,
-                    required_limits: wgpu::Limits::default(),
-                    memory_hints: Default::default(),
-                },
-                None,
-            )
-            .await
-            .unwrap();
-        let surface_caps = surface.get_capabilities(&adapter);
-        let surface_format = surface_caps
-            .formats
-            .iter()
-            .copied()
-            .find(|f| f.is_srgb())
-            .unwrap_or(surface_caps.formats[0]);
-        let window_size = window.inner_size();
-        let surface_config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format: surface_format,
-            width: window_size.width,
-            height: window_size.height,
-            present_mode: surface_caps.present_modes[0],
-            alpha_mode: surface_caps.alpha_modes[0],
-            desired_maximum_frame_latency: 2,
-            view_formats: vec![],
-        };
-        let camera = Camera::new(&device, &surface_config);
+impl<'a> VoxelGraphics<'a> {
+    pub fn init(
+        device: &'a wgpu::Device,
+        queue: &'a wgpu::Queue,
+        surface_config: &wgpu::SurfaceConfiguration,
+        camera_bind_group_layout: &wgpu::BindGroupLayout,
+    ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Shader"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
         let vertex_buffer_layout = Vertex::vertex_buffer_layout();
-        let depth_texture = depth_texture(&device, &surface_config);
+        let depth_texture = depth_texture(device, surface_config);
         let render_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Render Pipeline Layout"),
-                bind_group_layouts: &[&camera.bind_group_layout],
+                bind_group_layouts: &[camera_bind_group_layout],
                 push_constant_ranges: &[],
             });
         let polygon_mode = wgpu::PolygonMode::Fill;
+        let surface_format = surface_config.format;
         let render_pipeline = render_pipeline(
             &device,
             &render_pipeline_layout,
             &shader,
             &vertex_buffer_layout,
-            surface_config.format.clone(),
+            surface_format,
             polygon_mode,
         );
-        #[rustfmt::skip]
-        let renderer = Self {
-            instance, surface, surface_config, adapter, device, queue, shader, depth_texture,
-            polygon_mode, render_pipeline, render_pipeline_layout, vertex_buffer_layout,
-        };
-        (renderer, camera)
+        Self {
+            device,
+            queue,
+            surface_format,
+            shader,
+            depth_texture,
+            polygon_mode,
+            render_pipeline,
+            render_pipeline_layout,
+            vertex_buffer_layout,
+        }
     }
 
     pub fn render(
         &self,
+        output: &wgpu::SurfaceTexture,
         camera: &Camera,
         vertex_buffers: &[VertexBuffer],
-    ) -> Result<(), wgpu::SurfaceError> {
-        let output = self.surface.get_current_texture()?;
+    ) {
         let color_attachment_view =
             output.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let depth_stencil_attachment_view =
@@ -142,16 +106,6 @@ impl<'w> Renderer<'w> {
         }
 
         self.queue.submit(std::iter::once(encoder.finish()));
-        output.present();
-
-        Ok(())
-    }
-
-    pub fn resize(&mut self, physical_size: PhysicalSize<u32>) {
-        self.surface_config.width = physical_size.width;
-        self.surface_config.height = physical_size.height;
-        self.surface.configure(&self.device, &self.surface_config);
-        self.depth_texture = depth_texture(&self.device, &self.surface_config);
     }
 
     pub fn toggle_polygon_mode(&mut self) {
@@ -161,17 +115,17 @@ impl<'w> Renderer<'w> {
             _ => unreachable!("point mode should not be used"),
         };
         self.render_pipeline = render_pipeline(
-            &self.device,
+            self.device,
             &self.render_pipeline_layout,
             &self.shader,
             &self.vertex_buffer_layout,
-            self.surface_config.format.clone(),
+            self.surface_format,
             self.polygon_mode,
         );
     }
 }
 
-fn depth_texture(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Texture {
+pub fn depth_texture(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Depth Texture"),
         size: wgpu::Extent3d {

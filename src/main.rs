@@ -1,20 +1,21 @@
 use std::time::{Duration, Instant};
 
+use camera::Camera;
 use winit::event::*;
 use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::WindowBuilder;
 
 use crate::player::Player;
-use crate::renderer::Renderer;
+use crate::voxel_gfx::VoxelGraphics;
 use crate::world::{load_world, perlin_world, World};
 
 mod camera;
 mod cube;
 mod player;
-mod renderer;
 mod util;
 mod vertex_buffer;
+mod voxel_gfx;
 mod world;
 
 #[derive(Default)]
@@ -48,9 +49,55 @@ async fn main() {
 
     let event_loop = EventLoop::new().unwrap();
     let window = WindowBuilder::new().with_title("blockiverse").build(&event_loop).unwrap();
-    let mut window_size = window.inner_size();
 
-    let (mut renderer, mut camera) = Renderer::init(&window).await;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::PRIMARY,
+        ..Default::default()
+    });
+    let surface = instance.create_surface(&window).unwrap();
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::default(),
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+        })
+        .await
+        .unwrap();
+    let (device, queue) = adapter
+        .request_device(
+            &wgpu::DeviceDescriptor {
+                label: None,
+                required_features: wgpu::Features::POLYGON_MODE_LINE,
+                required_limits: wgpu::Limits::default(),
+                memory_hints: Default::default(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let surface_caps = surface.get_capabilities(&adapter);
+    let surface_format = surface_caps
+        .formats
+        .iter()
+        .copied()
+        .find(|f| f.is_srgb())
+        .unwrap_or(surface_caps.formats[0]);
+    let mut window_size = window.inner_size();
+    let surface_config = wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        format: surface_format,
+        width: window_size.width,
+        height: window_size.height,
+        present_mode: surface_caps.present_modes[0],
+        alpha_mode: surface_caps.alpha_modes[0],
+        desired_maximum_frame_latency: 2,
+        view_formats: vec![],
+    };
+    surface.configure(&device, &surface_config);
+
+    let mut camera = Camera::new(&device, &surface_config);
+    let mut voxel_gfx =
+        VoxelGraphics::init(&device, &queue, &surface_config, &camera.bind_group_layout);
     let mut player = Player::default();
     let mut mouse_pressed = false;
     let mut world = World::default();
@@ -59,7 +106,7 @@ async fn main() {
     // TODO: This should be configurable, but just make a perlin world for now.
     perlin_world(&mut world);
 
-    let vertex_buffers = load_world(&renderer, &world);
+    let vertex_buffers = load_world(&world, &device, &queue);
 
     let mut surface_configured = false;
     let mut last_render_at = Instant::now();
@@ -89,7 +136,7 @@ async fn main() {
                 } => match key {
                     KeyCode::KeyF => {
                         if *state == ElementState::Pressed {
-                            renderer.toggle_polygon_mode();
+                            voxel_gfx.toggle_polygon_mode();
                         }
                     },
                     other => {
@@ -111,7 +158,7 @@ async fn main() {
 
                     // PERF: This struct contains two u32s, so these are very cheap clones.
                     window_size = physical_size.to_owned();
-                    renderer.resize(window_size.clone());
+                    voxel_gfx.depth_texture = voxel_gfx::depth_texture(&device, &surface_config);
 
                     camera.resize(physical_size.width, physical_size.height);
                 },
@@ -130,22 +177,29 @@ async fn main() {
 
                     last_render_at = now;
                     player.update();
-                    camera.update(delta_time, &renderer.queue);
+                    camera.update(delta_time, &queue);
 
-                    match renderer.render(&camera, &vertex_buffers) {
-                        Ok(_) => {},
+                    let output = match surface.get_current_texture() {
+                        Ok(texture) => texture,
                         Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                            renderer.resize(window_size.clone());
+                            voxel_gfx.depth_texture =
+                                voxel_gfx::depth_texture(&device, &surface_config);
                             camera.resize(window_size.width, window_size.height);
+                            return;
                         },
                         Err(wgpu::SurfaceError::OutOfMemory) => {
                             log::error!("OutOfMemory");
                             control_flow.exit();
+                            return;
                         },
                         Err(wgpu::SurfaceError::Timeout) => {
-                            log::warn!("Surface timeout")
+                            log::warn!("Surface timeout");
+                            return;
                         },
-                    }
+                    };
+
+                    voxel_gfx.render(&output, &camera, &vertex_buffers);
+                    output.present();
                 },
                 _ => {},
             },
