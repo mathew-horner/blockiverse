@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use winit::event::*;
 use winit::event_loop::EventLoop;
@@ -17,6 +17,31 @@ mod util;
 mod vertex_buffer;
 mod world;
 
+#[derive(Default)]
+struct FpsTracker {
+    ticks: u32,
+    average: f64,
+}
+
+impl FpsTracker {
+    const REPORT_AFTER_TICK_COUNT: u32 = 50;
+
+    fn tick(&mut self, delta_time: Duration) -> Option<f64> {
+        let delta_secs = delta_time.as_secs_f64();
+        self.average = (self.average * self.ticks as f64 + delta_secs) / (self.ticks as f64 + 1.0);
+        self.ticks += 1;
+
+        if self.ticks == Self::REPORT_AFTER_TICK_COUNT {
+            let fps = 1.0 / self.average;
+            self.ticks = 0;
+            self.average = 0.0;
+            Some(fps)
+        } else {
+            None
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
     env_logger::init();
@@ -28,8 +53,8 @@ async fn main() {
     let (mut renderer, mut camera) = Renderer::init(&window).await;
     let mut player = Player::default();
     let mut mouse_pressed = false;
-
     let mut world = World::default();
+    let mut fps_tracker = FpsTracker::default();
 
     // TODO: This should be configurable, but just make a perlin world for now.
     perlin_world(&mut world);
@@ -98,6 +123,11 @@ async fn main() {
 
                     let now = Instant::now();
                     let delta_time = now - last_render_at;
+
+                    if let Some(fps) = fps_tracker.tick(delta_time) {
+                        println!("FPS: {fps}");
+                    }
+
                     last_render_at = now;
                     player.update();
                     camera.update(delta_time, &renderer.queue);
