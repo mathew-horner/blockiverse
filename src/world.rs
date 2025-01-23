@@ -1,12 +1,12 @@
-use cgmath::Vector3;
+use std::collections::HashSet;
+
+use cgmath::{Point3, Vector3};
 use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
 use noise::Perlin;
 use rayon::iter::{ParallelBridge, ParallelIterator};
 
 use crate::cube::CUBE_FACES;
 use crate::vertex_buffer::{Vertex, VertexBuffer};
-
-pub const CHUNK_SIZE: usize = 16;
 
 pub const WORLD_CHUNK_Z_COUNT: usize = 20;
 pub const WORLD_CHUNK_Y_COUNT: usize = 1;
@@ -24,6 +24,52 @@ impl World {
             })
         })
     }
+
+    pub fn chunks_about<'a>(&'a self, position: Point3<f32>, distance: u32) -> ChunksAbout<'a> {
+        let x = position.x.floor() as usize / CHUNK_SIZE;
+        let y = position.y.floor() as usize / CHUNK_SIZE;
+        let z = position.z.floor() as usize / CHUNK_SIZE;
+        let center = &self.chunks[z][y][x];
+
+        // TODO(perf): can we preallocate this to avoid resizes?
+        let mut chunks = Vec::new();
+
+        // distance is unsigned in the parameter list because it makes no sense for it
+        // to be negative, even if we need it unsigned in the implementation.
+        let distance = distance as i32;
+        let range = -(distance / 2)..(distance / 2);
+
+        // TODO(perf): there is a smarter way to do this than checked_sub else continue
+        // or break, we should be able to mathematically determine the in bounds chunks.
+        for dz in range.clone() {
+            let z = z as i32 + dz;
+            if z < 0 || z >= WORLD_CHUNK_Z_COUNT as i32 {
+                continue;
+            }
+            for dy in range.clone() {
+                let y = y as i32 + dy;
+                if y < 0 || y >= WORLD_CHUNK_Y_COUNT as i32 {
+                    continue;
+                }
+                for dx in range.clone() {
+                    let x = x as i32 + dx;
+                    if x < 0 || x >= WORLD_CHUNK_X_COUNT as i32 {
+                        continue;
+                    }
+                    chunks.push(&self.chunks[z as usize][y as usize][x as usize]);
+                }
+            }
+        }
+
+        let chunk_ids = HashSet::from_iter(chunks.iter().map(|chunk| chunk.id));
+        ChunksAbout { center, chunks, chunk_ids }
+    }
+}
+
+pub struct ChunksAbout<'a> {
+    pub center: &'a Chunk,
+    pub chunks: Vec<&'a Chunk>,
+    pub chunk_ids: HashSet<u32>,
 }
 
 impl Default for World {
@@ -48,9 +94,18 @@ impl Default for World {
     }
 }
 
+pub const CHUNK_SIZE: usize = 16;
+
 pub struct Chunk {
     pub id: u32,
+    // ~32 KiB
     pub data: [[[Option<Block>; CHUNK_SIZE]; CHUNK_SIZE]; CHUNK_SIZE],
+}
+
+impl std::fmt::Debug for Chunk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Chunk").field("id", &self.id).finish()
+    }
 }
 
 impl Chunk {

@@ -1,4 +1,5 @@
 #![allow(unused)]
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use camera::Camera;
@@ -18,6 +19,8 @@ mod util;
 mod vertex_buffer;
 mod voxel_gfx;
 mod world;
+
+const VIEWABLE_CHUNKS: u32 = 9;
 
 #[derive(Default)]
 struct FpsTracker {
@@ -72,6 +75,9 @@ async fn main() {
     let event_loop = EventLoop::new().unwrap();
     let window = WindowBuilder::new().with_title("blockiverse").build(&event_loop).unwrap();
 
+    #[cfg(benchmarks)]
+    let mut bencher = Bencher::new();
+
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::PRIMARY,
         ..Default::default()
@@ -117,30 +123,39 @@ async fn main() {
     };
     surface.configure(&device, &surface_config);
 
-    let mut camera = Camera::new(&device, &surface_config);
-    let mut voxel_gfx =
-        VoxelGraphics::init(&device, &queue, &surface_config, &camera.bind_group_layout);
-    let mut player = Player::default();
-    let mut mouse_pressed = false;
-    let mut world = World::default();
-    let mut fps_tracker = FpsTracker::default();
-
     #[cfg(benchmarks)]
-    let mut bencher = Bencher::new();
+    bencher.checkpoint("wgpu setup");
 
+    let mut world = World::default();
     // TODO: This should be configurable, but just make a perlin world for now.
     perlin_world(&mut world);
 
     #[cfg(benchmarks)]
-    bencher.checkpoint("perlin");
+    bencher.checkpoint("world generation");
+
+    let mut camera = Camera::new(&device, &surface_config);
+    let mut chunks_about = world.chunks_about(camera.orientation.position, VIEWABLE_CHUNKS);
+    let mut voxel_gfx =
+        VoxelGraphics::init(&device, &queue, &surface_config, &camera.bind_group_layout);
+    let mut player = Player::default();
+    let mut mouse_pressed = false;
+    let mut fps_tracker = FpsTracker::default();
+
+    #[cfg(benchmarks)]
+    bencher.checkpoint("game state initialization");
 
     let vertex_buffers = load_world(&world, &device, &queue);
 
     #[cfg(benchmarks)]
     bencher.checkpoint("load world");
 
+    // TODO: This should share code with our render function.
     let output = surface.get_current_texture().unwrap();
-    voxel_gfx.render(&output, &camera, &vertex_buffers);
+    voxel_gfx.render(
+        &output,
+        &camera,
+        vertex_buffers.iter().filter(|buffer| chunks_about.chunk_ids.contains(&buffer.chunk_id)),
+    );
     output.present();
 
     #[cfg(benchmarks)]
@@ -214,14 +229,18 @@ async fn main() {
 
                     let now = Instant::now();
                     let delta_time = now - last_render_at;
+                    last_render_at = now;
 
                     // if let Some(fps) = fps_tracker.tick(delta_time) {
                     //     println!("FPS: {fps}");
                     // }
 
-                    last_render_at = now;
                     player.update();
                     camera.update(delta_time, &queue);
+
+                    // TODO(perf): we shouldn't need to recalculate on every frame, we just need to
+                    // detect when the current chunk has changed.
+                    chunks_about = world.chunks_about(camera.orientation.position, VIEWABLE_CHUNKS);
 
                     let output = match surface.get_current_texture() {
                         Ok(texture) => texture,
@@ -243,7 +262,13 @@ async fn main() {
                         },
                     };
 
-                    voxel_gfx.render(&output, &camera, &vertex_buffers);
+                    voxel_gfx.render(
+                        &output,
+                        &camera,
+                        vertex_buffers
+                            .iter()
+                            .filter(|buffer| chunks_about.chunk_ids.contains(&buffer.chunk_id)),
+                    );
                     output.present();
                 },
                 _ => {},

@@ -59,11 +59,11 @@ impl<'a> VoxelGraphics<'a> {
         }
     }
 
-    pub fn render(
+    pub fn render<'v>(
         &self,
         output: &wgpu::SurfaceTexture,
         camera: &Camera,
-        vertex_buffers: &[VertexBuffer],
+        vertex_buffers: impl Iterator<Item = &'v VertexBuffer>,
     ) {
         const SKY_BLUE: wgpu::Color = wgpu::Color { r: 0.0, g: 0.71, b: 0.89, a: 1.0 };
 
@@ -101,7 +101,7 @@ impl<'a> VoxelGraphics<'a> {
             render_pass.set_pipeline(&self.render_pipeline);
             render_pass.set_bind_group(0, &camera.bind_group, &[]);
 
-            for buffer in vertex_buffers.iter() {
+            for buffer in vertex_buffers {
                 render_pass.set_vertex_buffer(0, buffer.buffer.slice(..));
                 render_pass.draw(0..buffer.count, 0..1);
             }
