@@ -65,6 +65,8 @@ impl<'a> VoxelGraphics<'a> {
         camera: &Camera,
         vertex_buffers: &[VertexBuffer],
     ) {
+        const SKY_BLUE: wgpu::Color = wgpu::Color { r: 0.0, g: 0.71, b: 0.89, a: 1.0 };
+
         let color_attachment_view =
             output.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let depth_stencil_attachment_view =
@@ -81,7 +83,7 @@ impl<'a> VoxelGraphics<'a> {
                     view: &color_attachment_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        load: wgpu::LoadOp::Clear(SKY_BLUE),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
