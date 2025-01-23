@@ -1,6 +1,7 @@
 use cgmath::Vector3;
 use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
 use noise::Perlin;
+use rayon::iter::{ParallelBridge, ParallelIterator};
 
 use crate::cube::CUBE_FACES;
 use crate::vertex_buffer::{Vertex, VertexBuffer};
@@ -135,48 +136,46 @@ pub fn perlin_world(world: &mut World) {
 pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<VertexBuffer> {
     const VERTEX_BUFFER_CAPACITY: usize = 65536 * 4;
 
-    let mut vertex_buffers = Vec::new();
+    let vertex_buffers = world
+        .iter_chunks()
+        .par_bridge()
+        .map(|(chunk, chunk_offset)| {
+            let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Vertex Buffer"),
+                size: (std::mem::size_of::<Vertex>() * VERTEX_BUFFER_CAPACITY) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
 
-    for (chunk, chunk_offset) in world.iter_chunks() {
-        let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Vertex Buffer"),
-            size: (std::mem::size_of::<Vertex>() * VERTEX_BUFFER_CAPACITY) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+            let mut vertices = Vec::new();
 
-        let mut vertices = Vec::new();
-
-        for (block, block_offset) in chunk.iter_blocks() {
-            for cube_face in CUBE_FACES {
-                for [x, y, z] in cube_face.vertices {
-                    vertices.push(Vertex {
-                        position: [
-                            (chunk_offset.x * crate::world::CHUNK_SIZE) as f32
-                                + block_offset.x as f32
-                                + x,
-                            (chunk_offset.y * crate::world::CHUNK_SIZE) as f32
-                                + block_offset.y as f32
-                                + y,
-                            (chunk_offset.z * crate::world::CHUNK_SIZE) as f32
-                                + block_offset.z as f32
-                                + z,
-                        ],
-                        color: block.shader_color(),
-                        normal: cube_face.normal,
-                    })
+            for (block, block_offset) in chunk.iter_blocks() {
+                for cube_face in CUBE_FACES {
+                    for [x, y, z] in cube_face.vertices {
+                        vertices.push(Vertex {
+                            position: [
+                                (chunk_offset.x * crate::world::CHUNK_SIZE) as f32
+                                    + block_offset.x as f32
+                                    + x,
+                                (chunk_offset.y * crate::world::CHUNK_SIZE) as f32
+                                    + block_offset.y as f32
+                                    + y,
+                                (chunk_offset.z * crate::world::CHUNK_SIZE) as f32
+                                    + block_offset.z as f32
+                                    + z,
+                            ],
+                            color: block.shader_color(),
+                            normal: cube_face.normal,
+                        })
+                    }
                 }
             }
-        }
 
-        queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
+            queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
 
-        vertex_buffers.push(VertexBuffer {
-            buffer: vertex_buffer,
-            chunk_id: chunk.id,
-            count: vertices.len() as u32,
-        });
-    }
+            VertexBuffer { buffer: vertex_buffer, chunk_id: chunk.id, count: vertices.len() as u32 }
+        })
+        .collect();
 
     queue.submit([]);
     vertex_buffers

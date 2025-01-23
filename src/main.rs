@@ -1,3 +1,4 @@
+#![allow(unused)]
 use std::time::{Duration, Instant};
 
 use camera::Camera;
@@ -39,6 +40,27 @@ impl FpsTracker {
             Some(fps)
         } else {
             None
+        }
+    }
+}
+
+struct Bencher {
+    checkpoints: Vec<(&'static str, Instant)>,
+}
+
+impl Bencher {
+    fn new() -> Self {
+        Self { checkpoints: vec![("start", Instant::now())] }
+    }
+
+    fn checkpoint(&mut self, label: &'static str) {
+        self.checkpoints.push((label, Instant::now()));
+    }
+
+    fn report(&self) {
+        for idx in 1..self.checkpoints.len() {
+            let delta = self.checkpoints[idx].1 - self.checkpoints[idx - 1].1;
+            log::info!("{}: {delta:?}", self.checkpoints[idx].0);
         }
     }
 }
@@ -103,14 +125,29 @@ async fn main() {
     let mut world = World::default();
     let mut fps_tracker = FpsTracker::default();
 
-    let start = Instant::now();
+    #[cfg(benchmarks)]
+    let mut bencher = Bencher::new();
+
     // TODO: This should be configurable, but just make a perlin world for now.
     perlin_world(&mut world);
-    let after_perlin = Instant::now();
+
+    #[cfg(benchmarks)]
+    bencher.checkpoint("perlin");
+
     let vertex_buffers = load_world(&world, &device, &queue);
-    let after_load = Instant::now();
-    log::info!("Perlin time: {:?}", after_perlin - start);
-    log::info!("Load time: {:?}", after_load - after_perlin);
+
+    #[cfg(benchmarks)]
+    bencher.checkpoint("load world");
+
+    let output = surface.get_current_texture().unwrap();
+    voxel_gfx.render(&output, &camera, &vertex_buffers);
+    output.present();
+
+    #[cfg(benchmarks)]
+    {
+        bencher.checkpoint("draw first frame");
+        bencher.report();
+    }
 
     let mut surface_configured = false;
     let mut last_render_at = Instant::now();
@@ -178,9 +215,9 @@ async fn main() {
                     let now = Instant::now();
                     let delta_time = now - last_render_at;
 
-                    if let Some(fps) = fps_tracker.tick(delta_time) {
-                        println!("FPS: {fps}");
-                    }
+                    // if let Some(fps) = fps_tracker.tick(delta_time) {
+                    //     println!("FPS: {fps}");
+                    // }
 
                     last_render_at = now;
                     player.update();
@@ -189,6 +226,7 @@ async fn main() {
                     let output = match surface.get_current_texture() {
                         Ok(texture) => texture,
                         Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                            log::warn!("Surface lost or outdated");
                             voxel_gfx.depth_texture =
                                 voxel_gfx::depth_texture(&device, &surface_config);
                             camera.resize(window_size.width, window_size.height);
