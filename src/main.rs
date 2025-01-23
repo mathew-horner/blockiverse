@@ -103,10 +103,14 @@ async fn main() {
     let mut world = World::default();
     let mut fps_tracker = FpsTracker::default();
 
+    let start = Instant::now();
     // TODO: This should be configurable, but just make a perlin world for now.
     perlin_world(&mut world);
-
+    let after_perlin = Instant::now();
     let vertex_buffers = load_world(&world, &device, &queue);
+    let after_load = Instant::now();
+    log::info!("Perlin time: {:?}", after_perlin - start);
+    log::info!("Load time: {:?}", after_load - after_perlin);
 
     let mut surface_configured = false;
     let mut last_render_at = Instant::now();

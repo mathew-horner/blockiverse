@@ -137,10 +137,6 @@ pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> 
 
     let mut vertex_buffers = Vec::new();
 
-    fn vertex_dimension(chunk_offset: usize, block_offset: usize, vertex_pos: f32) -> f32 {
-        (chunk_offset * CHUNK_SIZE) as f32 + block_offset as f32 + vertex_pos
-    }
-
     for (chunk, chunk_offset) in world.iter_chunks() {
         let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Vertex Buffer"),
@@ -156,9 +152,15 @@ pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> 
                 for [x, y, z] in cube_face.vertices {
                     vertices.push(Vertex {
                         position: [
-                            vertex_dimension(chunk_offset.x, block_offset.x, x),
-                            vertex_dimension(chunk_offset.y, block_offset.y, y),
-                            vertex_dimension(chunk_offset.z, block_offset.z, z),
+                            (chunk_offset.x * crate::world::CHUNK_SIZE) as f32
+                                + block_offset.x as f32
+                                + x,
+                            (chunk_offset.y * crate::world::CHUNK_SIZE) as f32
+                                + block_offset.y as f32
+                                + y,
+                            (chunk_offset.z * crate::world::CHUNK_SIZE) as f32
+                                + block_offset.z as f32
+                                + z,
                         ],
                         color: block.shader_color(),
                         normal: cube_face.normal,
