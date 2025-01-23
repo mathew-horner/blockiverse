@@ -5,11 +5,11 @@ edition = "2021"
 publish = ["phylum"]
 
 [dependencies]
-bytemuck = { version = "1.18.0", registry = "phylum", features = ["derive"] }
-cgmath = { version = "0.18.0", registry = "phylum" }
-env_logger = { version = "0.11.5", registry = "phylum" }
-log = { version = "0.4.22", registry = "phylum" }
-noise = { version = "0.9.0", registry = "phylum" }
-tokio = { version = "1.40.0", registry = "phylum", features = ["full"] }
-wgpu = { version = "22.0", registry = "phylum" }
-winit = { version = "0.29", registry = "phylum" }
+bytemuck = { version = "1.18.0", features = ["derive"] }
+cgmath = { version = "0.18.0" }
+env_logger = { version = "0.11.5" }
+log = { version = "0.4.22" }
+noise = { version = "0.9.0" }
+tokio = { version = "1.40.0", features = ["full"] }
+wgpu = { version = "22.0" }
+winit = { version = "0.29" }

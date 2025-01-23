@@ -83,7 +83,7 @@ async fn main() {
         .find(|f| f.is_srgb())
         .unwrap_or(surface_caps.formats[0]);
     let mut window_size = window.inner_size();
-    let surface_config = wgpu::SurfaceConfiguration {
+    let mut surface_config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         format: surface_format,
         width: window_size.width,
@@ -158,8 +158,11 @@ async fn main() {
 
                     // PERF: This struct contains two u32s, so these are very cheap clones.
                     window_size = physical_size.to_owned();
-                    voxel_gfx.depth_texture = voxel_gfx::depth_texture(&device, &surface_config);
 
+                    surface_config.width = window_size.width;
+                    surface_config.height = window_size.height;
+                    surface.configure(&device, &surface_config);
+                    voxel_gfx.depth_texture = voxel_gfx::depth_texture(&device, &surface_config);
                     camera.resize(physical_size.width, physical_size.height);
                 },
                 WindowEvent::RedrawRequested => {
