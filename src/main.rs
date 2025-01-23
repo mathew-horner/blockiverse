@@ -26,22 +26,23 @@ const VIEWABLE_CHUNKS: u32 = 9;
 
 #[derive(Default)]
 struct FpsTracker {
-    ticks: u32,
-    average: f64,
+    frames: u32,
+    average_delta_time: f64,
 }
 
 impl FpsTracker {
-    const REPORT_AFTER_TICK_COUNT: u32 = 50;
+    const REPORT_AFTER_FRAME_COUNT: u32 = 50;
 
     fn tick(&mut self, delta_time: Duration) -> Option<f64> {
         let delta_secs = delta_time.as_secs_f64();
-        self.average = (self.average * self.ticks as f64 + delta_secs) / (self.ticks as f64 + 1.0);
-        self.ticks += 1;
+        self.average_delta_time = (self.average_delta_time * self.frames as f64 + delta_secs)
+            / (self.frames as f64 + 1.0);
+        self.frames += 1;
 
-        if self.ticks == Self::REPORT_AFTER_TICK_COUNT {
-            let fps = 1.0 / self.average;
-            self.ticks = 0;
-            self.average = 0.0;
+        if self.frames == Self::REPORT_AFTER_FRAME_COUNT {
+            let fps = 1.0 / self.average_delta_time;
+            self.frames = 0;
+            self.average_delta_time = 0.0;
             Some(fps)
         } else {
             None
@@ -49,13 +50,13 @@ impl FpsTracker {
     }
 }
 
-struct Bencher {
+struct StartupBencher {
     checkpoints: Vec<(&'static str, Instant)>,
 }
 
-impl Bencher {
+impl StartupBencher {
     fn new() -> Self {
-        Self { checkpoints: vec![("start", Instant::now())] }
+        Self { checkpoints: vec![("", Instant::now())] }
     }
 
     fn checkpoint(&mut self, label: &'static str) {
@@ -64,8 +65,8 @@ impl Bencher {
 
     fn report(&self) {
         for idx in 1..self.checkpoints.len() {
-            let delta = self.checkpoints[idx].1 - self.checkpoints[idx - 1].1;
-            log::info!("{}: {delta:?}", self.checkpoints[idx].0);
+            let delta_time = self.checkpoints[idx].1 - self.checkpoints[idx - 1].1;
+            log::info!("{}: {delta_time:?}", self.checkpoints[idx].0);
         }
     }
 }
@@ -78,7 +79,7 @@ async fn main() {
     let window = WindowBuilder::new().with_title("blockiverse").build(&event_loop).unwrap();
 
     #[cfg(benchmarks)]
-    let mut bencher = Bencher::new();
+    let mut bencher = StartupBencher::new();
 
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::PRIMARY,
