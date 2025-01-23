@@ -3,10 +3,12 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use camera::Camera;
+use vertex_buffer::VertexBuffer;
 use winit::event::*;
 use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::WindowBuilder;
+use world::ChunksAbout;
 
 use crate::player::Player;
 use crate::voxel_gfx::VoxelGraphics;
@@ -149,14 +151,8 @@ async fn main() {
     #[cfg(benchmarks)]
     bencher.checkpoint("load world");
 
-    // TODO: This should share code with our render function.
     let output = surface.get_current_texture().unwrap();
-    voxel_gfx.render(
-        &output,
-        &camera,
-        vertex_buffers.iter().filter(|buffer| chunks_about.chunk_ids.contains(&buffer.chunk_id)),
-    );
-    output.present();
+    render(output, &voxel_gfx, &camera, &vertex_buffers, &chunks_about);
 
     #[cfg(benchmarks)]
     {
@@ -262,18 +258,26 @@ async fn main() {
                         },
                     };
 
-                    voxel_gfx.render(
-                        &output,
-                        &camera,
-                        vertex_buffers
-                            .iter()
-                            .filter(|buffer| chunks_about.chunk_ids.contains(&buffer.chunk_id)),
-                    );
-                    output.present();
+                    render(output, &voxel_gfx, &camera, &vertex_buffers, &chunks_about);
                 },
                 _ => {},
             },
             _ => {},
         })
         .unwrap();
+}
+
+fn render(
+    output: wgpu::SurfaceTexture,
+    voxel_gfx: &VoxelGraphics,
+    camera: &Camera,
+    vertex_buffers: &Vec<VertexBuffer>,
+    chunks_about: &ChunksAbout<'_>,
+) {
+    voxel_gfx.render(
+        &output,
+        &camera,
+        vertex_buffers.iter().filter(|buffer| chunks_about.chunk_ids.contains(&buffer.chunk_id)),
+    );
+    output.present();
 }
