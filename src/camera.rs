@@ -76,8 +76,13 @@ impl Camera {
         Self { orientation, projection, controller, uniform, buffer, bind_group_layout, bind_group }
     }
 
-    pub fn update(&mut self, delta_time: Duration, queue: &wgpu::Queue) {
-        self.controller.update(&mut self.orientation, delta_time);
+    pub fn update(
+        &mut self,
+        delta_time: Duration,
+        queue: &wgpu::Queue,
+        world_bounds: &Vector3<f32>,
+    ) {
+        self.controller.update(&mut self.orientation, delta_time, world_bounds);
         self.uniform.update_view_proj(&self.orientation, &self.projection);
         queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&[self.uniform]));
     }
@@ -247,7 +252,12 @@ impl Controller {
         };
     }
 
-    pub fn update(&mut self, camera: &mut Orientation, delta_time: Duration) {
+    pub fn update(
+        &mut self,
+        camera: &mut Orientation,
+        delta_time: Duration,
+        world_bounds: &Vector3<f32>,
+    ) {
         let delta_secs = delta_time.as_secs_f32();
 
         // Move forward/backward and left/right
@@ -288,5 +298,12 @@ impl Controller {
         } else if camera.pitch > Rad(SAFE_FRAC_PI_2) {
             camera.pitch = Rad(SAFE_FRAC_PI_2);
         }
+
+        camera.position.x = camera.position.x.max(0.0);
+        camera.position.y = camera.position.y.max(0.0);
+        camera.position.z = camera.position.z.max(0.0);
+        camera.position.x = camera.position.x.min(world_bounds.x);
+        camera.position.y = camera.position.y.min(world_bounds.y);
+        camera.position.z = camera.position.z.min(world_bounds.z);
     }
 }

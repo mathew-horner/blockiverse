@@ -3,12 +3,15 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use camera::Camera;
+use cgmath::Vector3;
 use vertex_buffer::VertexBuffer;
 use winit::event::*;
 use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::WindowBuilder;
-use world::ChunksAbout;
+use world::{
+    ChunksAbout, CHUNK_SIZE, WORLD_CHUNK_X_COUNT, WORLD_CHUNK_Y_COUNT, WORLD_CHUNK_Z_COUNT,
+};
 
 use crate::player::Player;
 use crate::voxel_gfx::VoxelGraphics;
@@ -164,6 +167,12 @@ async fn main() {
     let mut surface_configured = false;
     let mut last_render_at = Instant::now();
 
+    let world_bounds = Vector3::new(
+        (WORLD_CHUNK_X_COUNT * CHUNK_SIZE) as f32 - 0.1,
+        (WORLD_CHUNK_Y_COUNT * CHUNK_SIZE) as f32 - 0.1,
+        (WORLD_CHUNK_Z_COUNT * CHUNK_SIZE) as f32 - 0.1,
+    );
+
     event_loop
         .run(|event, control_flow| match event {
             Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta: (dx, dy) }, .. } => {
@@ -233,7 +242,7 @@ async fn main() {
                     // }
 
                     player.update();
-                    camera.update(delta_time, &queue);
+                    camera.update(delta_time, &queue, &world_bounds);
 
                     // TODO(perf): we shouldn't need to recalculate on every frame, we just need to
                     // detect when the current chunk has changed.
