@@ -13,12 +13,16 @@ use world::{
     ChunksAbout, CHUNK_SIZE, WORLD_CHUNK_X_COUNT, WORLD_CHUNK_Y_COUNT, WORLD_CHUNK_Z_COUNT,
 };
 
+use crate::perf::FpsTracker;
+#[cfg(benchmarks)]
+use crate::perf::StartupBencher;
 use crate::player::Player;
 use crate::voxel_gfx::VoxelGraphics;
 use crate::world::{load_world, perlin_world, World};
 
 mod camera;
 mod cube;
+mod perf;
 mod player;
 mod util;
 mod vertex_buffer;
@@ -26,53 +30,6 @@ mod voxel_gfx;
 mod world;
 
 const VIEWABLE_CHUNKS: u32 = 9;
-
-#[derive(Default)]
-struct FpsTracker {
-    frames: u32,
-    average_delta_time: f64,
-}
-
-impl FpsTracker {
-    const REPORT_AFTER_FRAME_COUNT: u32 = 50;
-
-    fn tick(&mut self, delta_time: Duration) -> Option<f64> {
-        let delta_secs = delta_time.as_secs_f64();
-        self.average_delta_time = (self.average_delta_time * self.frames as f64 + delta_secs)
-            / (self.frames as f64 + 1.0);
-        self.frames += 1;
-
-        if self.frames == Self::REPORT_AFTER_FRAME_COUNT {
-            let fps = 1.0 / self.average_delta_time;
-            self.frames = 0;
-            self.average_delta_time = 0.0;
-            Some(fps)
-        } else {
-            None
-        }
-    }
-}
-
-struct StartupBencher {
-    checkpoints: Vec<(&'static str, Instant)>,
-}
-
-impl StartupBencher {
-    fn new() -> Self {
-        Self { checkpoints: vec![("", Instant::now())] }
-    }
-
-    fn checkpoint(&mut self, label: &'static str) {
-        self.checkpoints.push((label, Instant::now()));
-    }
-
-    fn report(&self) {
-        for idx in 1..self.checkpoints.len() {
-            let delta_time = self.checkpoints[idx].1 - self.checkpoints[idx - 1].1;
-            log::info!("{}: {delta_time:?}", self.checkpoints[idx].0);
-        }
-    }
-}
 
 #[tokio::main]
 async fn main() {
@@ -237,7 +194,7 @@ async fn main() {
                     let delta_time = now - last_render_at;
                     last_render_at = now;
 
-                    // if let Some(fps) = fps_tracker.tick(delta_time) {
+                    // if let Some(fps) = fps_tracker.frame(delta_time) {
                     //     println!("FPS: {fps}");
                     // }
 
