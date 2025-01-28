@@ -264,6 +264,10 @@ fn render(
     );
     player.render(&mut render_pass);
 
+    // the command encoder cannot finish unless the render pass is finished, which
+    // is done in the Drop impl for RenderPassInner
+    drop(render_pass);
+
     queue.submit(std::iter::once(encoder.finish()));
     output.present();
 }
