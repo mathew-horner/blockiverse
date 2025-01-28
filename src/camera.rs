@@ -181,6 +181,7 @@ pub struct Controller {
     rotate_vertical: f32,
     scroll: f32,
     speed: f32,
+    speed_multiple: f32,
     sensitivity: f32,
 }
 
@@ -197,6 +198,7 @@ impl Controller {
             rotate_vertical: 0.0,
             scroll: 0.0,
             speed,
+            speed_multiple: 1.0,
             sensitivity,
         }
     }
@@ -230,8 +232,8 @@ impl Controller {
             },
             KeyCode::ShiftLeft => {
                 match state {
-                    ElementState::Pressed => self.speed *= 10.0,
-                    ElementState::Released => self.speed /= 10.0,
+                    ElementState::Pressed => self.speed_multiple = 10.0,
+                    ElementState::Released => self.speed_multiple = 1.0,
                 };
                 true
             },
@@ -259,14 +261,15 @@ impl Controller {
         world_bounds: &Vector3<f32>,
     ) {
         let delta_secs = delta_time.as_secs_f32();
+        let speed = self.speed * self.speed_multiple;
 
         // Move forward/backward and left/right
         let (yaw_sin, yaw_cos) = camera.yaw.0.sin_cos();
         let forward = Vector3::new(yaw_cos, 0.0, yaw_sin).normalize();
         let right = Vector3::new(-yaw_sin, 0.0, yaw_cos).normalize();
         camera.position +=
-            forward * (self.amount_forward - self.amount_backward) * self.speed * delta_secs;
-        camera.position += right * (self.amount_right - self.amount_left) * self.speed * delta_secs;
+            forward * (self.amount_forward - self.amount_backward) * speed * delta_secs;
+        camera.position += right * (self.amount_right - self.amount_left) * speed * delta_secs;
 
         // Move in/out (aka. "zoom")
         // Note: this isn't an actual zoom. The camera's position
@@ -275,12 +278,12 @@ impl Controller {
         let (pitch_sin, pitch_cos) = camera.pitch.0.sin_cos();
         let scrollward =
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
-        camera.position += scrollward * self.scroll * self.speed * self.sensitivity * delta_secs;
+        camera.position += scrollward * self.scroll * speed * self.sensitivity * delta_secs;
         self.scroll = 0.0;
 
         // Move up/down. Since we don't use roll, we can just
         // modify the y coordinate directly.
-        camera.position.y += (self.amount_up - self.amount_down) * self.speed * delta_secs;
+        camera.position.y += (self.amount_up - self.amount_down) * speed * delta_secs;
 
         // Rotate
         camera.yaw += Rad(self.rotate_horizontal) * self.sensitivity * delta_secs;
