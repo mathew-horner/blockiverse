@@ -1,4 +1,13 @@
-pub const CUBE_FACES: &[CubeFace] = &[
+use cgmath::Vector3;
+
+use crate::vertex_buffer::Vertex;
+
+const CUBE_FACE_COUNT: usize = 6;
+const CUBE_FACE_VERTEX_COUNT: usize = 6;
+
+pub const CUBE_VERTEX_COUNT: usize = CUBE_FACE_COUNT * CUBE_FACE_VERTEX_COUNT;
+
+pub const CUBE_FACES: [CubeFace; CUBE_FACE_COUNT] = [
     // Front Face
     CubeFace {
         vertices: [
@@ -74,6 +83,20 @@ pub const CUBE_FACES: &[CubeFace] = &[
 ];
 
 pub struct CubeFace {
-    pub vertices: [[f32; 3]; 6],
+    pub vertices: [[f32; 3]; CUBE_FACE_VERTEX_COUNT],
     pub normal: [f32; 3],
+}
+
+pub fn cube_at(offset: Vector3<f32>, color: [f32; 3]) -> Vec<Vertex> {
+    let mut output = Vec::with_capacity(CUBE_VERTEX_COUNT);
+    for face in CUBE_FACES {
+        for vertex in face.vertices {
+            output.push(Vertex {
+                position: [offset.x + vertex[0], offset.y + vertex[1], offset.z + vertex[2]],
+                normal: face.normal,
+                color,
+            });
+        }
+    }
+    output
 }

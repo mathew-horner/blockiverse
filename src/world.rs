@@ -5,7 +5,7 @@ use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
 use noise::Perlin;
 use rayon::iter::{ParallelBridge, ParallelIterator};
 
-use crate::cube::CUBE_FACES;
+use crate::cube::{cube_at, CUBE_FACES};
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 
 pub const WORLD_CHUNK_Z_COUNT: usize = 20;
@@ -205,29 +205,15 @@ pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> 
             let mut vertices = Vec::new();
 
             for (block, block_offset) in chunk.iter_blocks() {
-                for cube_face in CUBE_FACES {
-                    for [x, y, z] in cube_face.vertices {
-                        vertices.push(Vertex {
-                            position: [
-                                (chunk_offset.x * crate::world::CHUNK_SIZE) as f32
-                                    + block_offset.x as f32
-                                    + x,
-                                (chunk_offset.y * crate::world::CHUNK_SIZE) as f32
-                                    + block_offset.y as f32
-                                    + y,
-                                (chunk_offset.z * crate::world::CHUNK_SIZE) as f32
-                                    + block_offset.z as f32
-                                    + z,
-                            ],
-                            color: block.shader_color(),
-                            normal: cube_face.normal,
-                        })
-                    }
-                }
+                let position = Vector3::new(
+                    (chunk_offset.x * crate::world::CHUNK_SIZE) as f32 + block_offset.x as f32,
+                    (chunk_offset.y * crate::world::CHUNK_SIZE) as f32 + block_offset.y as f32,
+                    (chunk_offset.z * crate::world::CHUNK_SIZE) as f32 + block_offset.z as f32,
+                );
+                vertices.extend(cube_at(position, block.shader_color()));
             }
 
             queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
-
             VertexBuffer { buffer: vertex_buffer, chunk_id: chunk.id, count: vertices.len() as u32 }
         })
         .collect();

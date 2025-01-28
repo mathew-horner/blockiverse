@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use camera::Camera;
-use cgmath::Vector3;
+use cgmath::{Point3, Vector3};
 use vertex_buffer::VertexBuffer;
 use winit::event::*;
 use winit::event_loop::EventLoop;
@@ -100,7 +100,8 @@ async fn main() {
     let mut chunks_about = world.chunks_about(camera.orientation.position, VIEWABLE_CHUNKS);
     let mut voxel_gfx =
         VoxelGraphics::init(&device, &queue, &surface_config, &camera.bind_group_layout);
-    let mut player = Player::default();
+    // TODO: Place on ground at a certain x, y location.
+    let mut player = Player::new(Vector3::new(30.0, 15.0, 30.0), 5.0, &device);
     let mut mouse_pressed = false;
     let mut fps_tracker = FpsTracker::default();
 
@@ -198,7 +199,7 @@ async fn main() {
                     //     println!("FPS: {fps}");
                     // }
 
-                    player.update();
+                    player.update(delta_time, &queue);
                     camera.update(delta_time, &queue, &world_bounds);
 
                     // TODO(perf): we shouldn't need to recalculate on every frame, we just need to
