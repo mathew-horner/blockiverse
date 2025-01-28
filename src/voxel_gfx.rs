@@ -59,12 +59,13 @@ impl<'a> VoxelGraphics<'a> {
         }
     }
 
-    pub fn render<'v>(
+    pub fn render<'v, 'e>(
         &self,
+        encoder: &'e mut wgpu::CommandEncoder,
         output: &wgpu::SurfaceTexture,
         camera: &Camera,
         vertex_buffers: impl Iterator<Item = &'v VertexBuffer>,
-    ) {
+    ) -> wgpu::RenderPass<'e> {
         const SKY_BLUE: wgpu::Color = wgpu::Color { r: 0.0, g: 0.71, b: 0.89, a: 1.0 };
 
         let color_attachment_view =
@@ -72,42 +73,36 @@ impl<'a> VoxelGraphics<'a> {
         let depth_stencil_attachment_view =
             self.depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Render Encoder"),
-        });
-
-        {
-            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Render Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &color_attachment_view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(SKY_BLUE),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth_stencil_attachment_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
+        let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Render Pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &color_attachment_view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(SKY_BLUE),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth_stencil_attachment_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Store,
                 }),
-                occlusion_query_set: None,
-                timestamp_writes: None,
-            });
-            render_pass.set_pipeline(&self.render_pipeline);
-            render_pass.set_bind_group(0, &camera.bind_group, &[]);
+                stencil_ops: None,
+            }),
+            occlusion_query_set: None,
+            timestamp_writes: None,
+        });
+        render_pass.set_pipeline(&self.render_pipeline);
+        render_pass.set_bind_group(0, &camera.bind_group, &[]);
 
-            for buffer in vertex_buffers {
-                render_pass.set_vertex_buffer(0, buffer.buffer.slice(..));
-                render_pass.draw(0..buffer.count, 0..1);
-            }
+        for buffer in vertex_buffers {
+            render_pass.set_vertex_buffer(0, buffer.buffer.slice(..));
+            render_pass.draw(0..buffer.count, 0..1);
         }
 
-        self.queue.submit(std::iter::once(encoder.finish()));
+        render_pass
     }
 
     pub fn toggle_polygon_mode(&mut self) {

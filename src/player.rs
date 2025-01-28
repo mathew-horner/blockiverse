@@ -62,4 +62,6 @@ impl Player {
         self.position += Vector3::unit_x() * amount_x;
         self.position += Vector3::unit_y() * amount_y;
     }
+
+    pub fn render(&self, render_pass: &mut wgpu::RenderPass<'_>) {}
 }

@@ -113,7 +113,7 @@ async fn main() {
     bencher.checkpoint("load world");
 
     let output = surface.get_current_texture().unwrap();
-    render(output, &voxel_gfx, &camera, &vertex_buffers, &chunks_about);
+    render(&device, &queue, output, &voxel_gfx, &player, &camera, &vertex_buffers, &chunks_about);
 
     #[cfg(benchmarks)]
     {
@@ -225,7 +225,16 @@ async fn main() {
                         },
                     };
 
-                    render(output, &voxel_gfx, &camera, &vertex_buffers, &chunks_about);
+                    render(
+                        &device,
+                        &queue,
+                        output,
+                        &voxel_gfx,
+                        &player,
+                        &camera,
+                        &vertex_buffers,
+                        &chunks_about,
+                    );
                 },
                 _ => {},
             },
@@ -235,16 +244,26 @@ async fn main() {
 }
 
 fn render(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
     output: wgpu::SurfaceTexture,
     voxel_gfx: &VoxelGraphics,
+    player: &Player,
     camera: &Camera,
     vertex_buffers: &Vec<VertexBuffer>,
     chunks_about: &ChunksAbout<'_>,
 ) {
-    voxel_gfx.render(
+    let mut encoder = device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("Render Encoder") });
+
+    let mut render_pass = voxel_gfx.render(
+        &mut encoder,
         &output,
         &camera,
         vertex_buffers.iter().filter(|buffer| chunks_about.chunk_ids.contains(&buffer.chunk_id)),
     );
+    player.render(&mut render_pass);
+
+    queue.submit(std::iter::once(encoder.finish()));
     output.present();
 }
