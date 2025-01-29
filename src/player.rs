@@ -68,6 +68,12 @@ impl Player {
             }
         }
 
+        // Don't waste any time computing the new position and rewriting GPU memory if
+        // no input is being supplied
+        if !(self.moving_forward || self.moving_backward || self.moving_left || self.moving_right) {
+            return;
+        }
+
         let amount_x = amount(self.moving_forward) - amount(self.moving_backward);
         let amount_y = amount(self.moving_left) - amount(self.moving_right);
 
@@ -75,7 +81,6 @@ impl Player {
         self.position += Vector3::unit_x() * amount_x * delta_secs * self.speed;
         self.position += Vector3::unit_y() * amount_y * delta_secs * self.speed;
 
-        // TODO: Only do this if the position was updated.
         let vertices = cube_at(self.position, [255.0, 255.0, 255.0]);
         queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&vertices));
     }
