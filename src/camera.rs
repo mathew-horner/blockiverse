@@ -107,6 +107,7 @@ impl Camera {
 #[derive(Debug)]
 pub struct Orientation {
     pub position: Point3<f32>,
+    pub last_position: Point3<f32>,
     yaw: Rad<f32>,
     pitch: Rad<f32>,
 }
@@ -117,7 +118,12 @@ impl Orientation {
         yaw: Y,
         pitch: P,
     ) -> Self {
-        Self { position: position.into(), yaw: yaw.into(), pitch: pitch.into() }
+        Self {
+            position: position.into(),
+            last_position: Point3::origin(),
+            yaw: yaw.into(),
+            pitch: pitch.into(),
+        }
     }
 
     pub fn calc_matrix(&self) -> Matrix4<f32> {
@@ -260,6 +266,8 @@ impl Controller {
         delta_time: Duration,
         world_bounds: &Vector3<f32>,
     ) {
+        camera.last_position = camera.position;
+
         let delta_secs = delta_time.as_secs_f32();
         let speed = self.speed * self.speed_multiple;
 

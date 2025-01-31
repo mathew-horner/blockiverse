@@ -202,9 +202,13 @@ async fn main() {
                     player.update(delta_time, &queue);
                     camera.update(delta_time, &queue, &world_bounds);
 
-                    // TODO(perf): we shouldn't need to recalculate on every frame, we just need to
-                    // detect when the current chunk has changed.
-                    chunks_about = world.chunks_about(camera.orientation.position, VIEWABLE_CHUNKS);
+                    // TODO(perf): this is better than calculating every frame, but we could
+                    // probably be even more lazy about this. For instance, only calculate once we
+                    // have moved a certain distance.
+                    if camera.orientation.position != camera.orientation.last_position {
+                        chunks_about =
+                            world.chunks_about(camera.orientation.position, VIEWABLE_CHUNKS);
+                    }
 
                     let output = match surface.get_current_texture() {
                         Ok(texture) => texture,
