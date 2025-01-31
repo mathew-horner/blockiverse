@@ -111,6 +111,7 @@ async fn main() {
         Vector3::new(spawn_pos.x as f32, spawn_height as f32, spawn_pos.y as f32),
         5.0,
         &device,
+        &queue,
     );
 
     #[cfg(benchmarks)]

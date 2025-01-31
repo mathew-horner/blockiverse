@@ -18,14 +18,19 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(position: Vector3<f32>, speed: f32, device: &wgpu::Device) -> Self {
+    pub fn new(
+        position: Vector3<f32>,
+        speed: f32,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Self {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Player Vertex Buffer"),
             size: (std::mem::size_of::<Vertex>() * CUBE_VERTEX_COUNT) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        Self {
+        let player = Self {
             position,
             speed,
             moving_forward: false,
@@ -33,7 +38,9 @@ impl Player {
             moving_left: false,
             moving_right: false,
             buffer,
-        }
+        };
+        player.write_mesh(queue);
+        player
     }
 
     pub fn keyboard(&mut self, key: KeyCode, state: ElementState) -> bool {
@@ -81,6 +88,10 @@ impl Player {
         self.position += Vector3::unit_x() * amount_x * delta_secs * self.speed;
         self.position += Vector3::unit_z() * amount_z * delta_secs * self.speed;
 
+        self.write_mesh(queue);
+    }
+
+    fn write_mesh(&self, queue: &wgpu::Queue) {
         let vertices = cube_at(self.position, [255.0, 255.0, 255.0]);
         queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&vertices));
     }
