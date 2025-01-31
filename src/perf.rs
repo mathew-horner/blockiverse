@@ -48,3 +48,31 @@ impl StartupBencher {
         }
     }
 }
+
+pub struct TrackedVec<T> {
+    pub label: &'static str,
+    pub inner: Vec<T>,
+}
+
+impl<T> TrackedVec<T> {
+    pub fn new(label: &'static str, inner: Vec<T>) -> Self {
+        Self { label, inner }
+    }
+
+    pub fn push(&mut self, value: T) {
+        let capacity_before = self.inner.capacity();
+        self.inner.push(value);
+        let capacity_after = self.inner.capacity();
+        if capacity_after != capacity_before {
+            log::info!("vec {} was resized from {capacity_before} to {capacity_after}", self.label);
+        }
+    }
+}
+
+impl<T> std::ops::Deref for TrackedVec<T> {
+    type Target = Vec<T>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}

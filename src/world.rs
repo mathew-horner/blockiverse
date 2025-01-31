@@ -31,13 +31,18 @@ impl World {
         let z = position.z.floor() as usize / CHUNK_SIZE;
         let center = &self.chunks[z][y][x];
 
-        // TODO(perf): can we preallocate this to avoid resizes?
-        let mut chunks = Vec::new();
+        // TODO: reconcile u32 vs usize
+        let distance = distance as usize;
+        let mut chunks = Vec::with_capacity(
+            distance.min(WORLD_CHUNK_X_COUNT)
+                * distance.min(WORLD_CHUNK_Y_COUNT)
+                * distance.min(WORLD_CHUNK_Z_COUNT),
+        );
 
         // distance is unsigned in the parameter list because it makes no sense for it
         // to be negative, even if we need it unsigned in the implementation.
         let distance = distance as i32;
-        let range = -(distance / 2)..(distance / 2);
+        let range = -(distance / 2)..=(distance / 2);
 
         // TODO(perf): there is a smarter way to do this than checked_sub else continue
         // or break, we should be able to mathematically determine the in bounds chunks.
