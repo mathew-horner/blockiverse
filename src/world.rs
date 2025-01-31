@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use cgmath::{Point3, Vector3};
+use cgmath::{Point3, Vector2, Vector3};
 use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
 use noise::Perlin;
 use rayon::iter::{ParallelBridge, ParallelIterator};
@@ -68,6 +68,25 @@ impl World {
 
         let chunk_ids = HashSet::from_iter(chunks.iter().map(|chunk| chunk.id));
         ChunksAbout { center, chunks, chunk_ids }
+    }
+
+    pub fn surface_height(&self, position: Vector2<u32>) -> u32 {
+        let chunk_x = position.x as usize / CHUNK_SIZE;
+        let inner_x = position.x as usize % CHUNK_SIZE;
+        let chunk_z = position.y as usize / CHUNK_SIZE;
+        let inner_z = position.y as usize % CHUNK_SIZE;
+
+        for chunk_y in (0..WORLD_CHUNK_Y_COUNT).rev() {
+            let chunk = &self.chunks[chunk_x][chunk_y][chunk_z];
+            for inner_y in (0..CHUNK_SIZE).rev() {
+                if chunk.data[inner_x][inner_y][inner_z].is_some() {
+                    // TODO: don't usize -> u32
+                    return (chunk_y * CHUNK_SIZE + inner_y) as u32;
+                }
+            }
+        }
+
+        0
     }
 }
 

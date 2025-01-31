@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use camera::Camera;
-use cgmath::{Point3, Vector3};
+use cgmath::{Point3, Vector2, Vector3};
 use vertex_buffer::VertexBuffer;
 use winit::event::*;
 use winit::event_loop::EventLoop;
@@ -100,10 +100,18 @@ async fn main() {
     let mut chunks_about = world.chunks_about(camera.orientation.position, VIEWABLE_CHUNKS);
     let mut voxel_gfx =
         VoxelGraphics::init(&device, &queue, &surface_config, &camera.bind_group_layout);
-    // TODO: Place on ground at a certain x, y location.
-    let mut player = Player::new(Vector3::new(30.0, 15.0, 30.0), 5.0, &device);
     let mut mouse_pressed = false;
     let mut fps_tracker = FpsTracker::default();
+
+    // TODO: pick random spawn point.
+    let spawn_pos = Vector2::new(30, 30);
+
+    let spawn_height = world.surface_height(spawn_pos) + 1;
+    let mut player = Player::new(
+        Vector3::new(spawn_pos.x as f32, spawn_height as f32, spawn_pos.y as f32),
+        5.0,
+        &device,
+    );
 
     #[cfg(benchmarks)]
     bencher.checkpoint("game state initialization");

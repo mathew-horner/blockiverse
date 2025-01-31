@@ -74,12 +74,12 @@ impl Player {
             return;
         }
 
-        let amount_x = amount(self.moving_forward) - amount(self.moving_backward);
-        let amount_y = amount(self.moving_left) - amount(self.moving_right);
+        let amount_x = amount(self.moving_left) - amount(self.moving_right);
+        let amount_z = amount(self.moving_forward) - amount(self.moving_backward);
 
         let delta_secs = delta_time.as_secs_f32();
         self.position += Vector3::unit_x() * amount_x * delta_secs * self.speed;
-        self.position += Vector3::unit_y() * amount_y * delta_secs * self.speed;
+        self.position += Vector3::unit_z() * amount_z * delta_secs * self.speed;
 
         let vertices = cube_at(self.position, [255.0, 255.0, 255.0]);
         queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&vertices));
