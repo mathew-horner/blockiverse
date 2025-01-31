@@ -5,7 +5,7 @@ use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
 use noise::Perlin;
 use rayon::iter::{ParallelBridge, ParallelIterator};
 
-use crate::cube::{cube_at, CUBE_FACES};
+use crate::cube::{cube_at, CUBE_FACES, CUBE_VERTEX_COUNT};
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 
 pub const WORLD_CHUNK_Z_COUNT: usize = 20;
@@ -213,7 +213,8 @@ pub fn perlin_world(world: &mut World) {
 }
 
 pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<VertexBuffer> {
-    const VERTEX_BUFFER_CAPACITY: usize = 65536 * 4;
+    // cubes per chunk * vertices per cube
+    const VERTEX_BUFFER_CAPACITY: usize = CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE * CUBE_VERTEX_COUNT;
 
     let vertex_buffers = world
         .iter_chunks()
