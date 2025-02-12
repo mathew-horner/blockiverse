@@ -89,6 +89,25 @@ impl World {
 
         0
     }
+
+    // TODO: Don't use usize here...
+    pub fn at(&self, position: Vector3<usize>) -> Option<&Block> {
+        let chunk_x = position.x / CHUNK_SIZE;
+        let inner_x = position.x % CHUNK_SIZE;
+        let chunk_y = position.y / CHUNK_SIZE;
+        let inner_y = position.y % CHUNK_SIZE;
+        let chunk_z = position.z / CHUNK_SIZE;
+        let inner_z = position.z % CHUNK_SIZE;
+
+        if chunk_x >= WORLD_CHUNK_X_COUNT
+            || chunk_y >= WORLD_CHUNK_Y_COUNT
+            || chunk_z >= WORLD_CHUNK_Z_COUNT
+        {
+            return None;
+        }
+
+        self.chunks[chunk_x][chunk_y][chunk_z].data[inner_x][inner_y][inner_z].as_ref()
+    }
 }
 
 pub struct ChunksAbout<'a> {
@@ -231,13 +250,31 @@ pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> 
             let mut vertices = Vec::new();
 
             for (block, block_offset) in chunk.iter_blocks() {
-                let position = Vector3::new(
-                    (chunk_offset.x * crate::world::CHUNK_SIZE) as f32 + block_offset.x as f32,
-                    (chunk_offset.y * crate::world::CHUNK_SIZE) as f32 + block_offset.y as f32,
-                    (chunk_offset.z * crate::world::CHUNK_SIZE) as f32 + block_offset.z as f32,
+                let blockspace_pos = Vector3::new(
+                    (chunk_offset.x * crate::world::CHUNK_SIZE) + block_offset.x,
+                    (chunk_offset.y * crate::world::CHUNK_SIZE) + block_offset.y,
+                    (chunk_offset.z * crate::world::CHUNK_SIZE) + block_offset.z,
                 );
 
-                vertices.extend(cube_at(position, block.shader_color(), cull_faces::NONE));
+                let mut cull = cull_faces::NONE;
+                for (offset, cull_mask) in [
+                    (Vector3::new(-1, 0, 0), cull_faces::LEFT),
+                    (Vector3::new(1, 0, 0), cull_faces::RIGHT),
+                    (Vector3::new(0, -1, 0), cull_faces::BOTTOM),
+                    (Vector3::new(0, 1, 0), cull_faces::TOP),
+                    (Vector3::new(0, 0, 1), cull_faces::FRONT),
+                    (Vector3::new(0, 0, -1), cull_faces::BACK),
+                ] {
+                    let Some(adjacent_pos) = blockspace_pos.with_offset(offset) else {
+                        continue;
+                    };
+                    if world.at(adjacent_pos).is_some() {
+                        cull |= cull_mask;
+                    }
+                }
+
+                let worldspace_pos = blockspace_pos.cast().unwrap();
+                vertices.extend(cube_at(worldspace_pos, block.shader_color(), cull));
             }
 
             queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));
@@ -247,4 +284,15 @@ pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> 
 
     queue.submit([]);
     vertex_buffers
+}
+
+trait PositionOps: Sized {
+    fn with_offset(self, offset: Vector3<i32>) -> Option<Self>;
+}
+
+impl PositionOps for Vector3<usize> {
+    fn with_offset(self, offset: Vector3<i32>) -> Option<Self> {
+        let signed = self.cast()?;
+        (signed + offset).cast()
+    }
 }

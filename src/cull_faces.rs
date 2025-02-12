@@ -9,4 +9,5 @@ pub const RIGHT: CullFaces = 0b00001000;
 pub const TOP: CullFaces = 0b00010000;
 pub const BOTTOM: CullFaces = 0b00100000;
 
+pub const ALL: CullFaces = FRONT | BACK | LEFT | RIGHT | TOP | BOTTOM;
 pub const NONE: CullFaces = 0;
