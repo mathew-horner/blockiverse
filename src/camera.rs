@@ -106,21 +106,21 @@ impl Camera {
 
 #[derive(Debug)]
 pub struct Orientation {
-    pub position: Point3<f32>,
-    pub last_position: Point3<f32>,
+    pub position: Vector3<f32>,
+    pub last_position: Vector3<f32>,
     yaw: Rad<f32>,
     pitch: Rad<f32>,
 }
 
 impl Orientation {
-    pub fn new<V: Into<Point3<f32>>, Y: Into<Rad<f32>>, P: Into<Rad<f32>>>(
+    pub fn new<V: Into<Vector3<f32>>, Y: Into<Rad<f32>>, P: Into<Rad<f32>>>(
         position: V,
         yaw: Y,
         pitch: P,
     ) -> Self {
         Self {
             position: position.into(),
-            last_position: Point3::origin(),
+            last_position: Vector3::zero(),
             yaw: yaw.into(),
             pitch: pitch.into(),
         }
@@ -131,7 +131,7 @@ impl Orientation {
         let (sin_yaw, cos_yaw) = self.yaw.0.sin_cos();
 
         Matrix4::look_to_rh(
-            self.position,
+            cgmath::Point3::new(self.position.x, self.position.y, self.position.z),
             Vector3::new(cos_pitch * cos_yaw, sin_pitch, cos_pitch * sin_yaw).normalize(),
             Vector3::unit_y(),
         )

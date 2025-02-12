@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use cgmath::{EuclideanSpace, Point3, Vector3};
+use cgmath::{EuclideanSpace, Vector3};
 use winit::event::ElementState;
 use winit::keyboard::KeyCode;
 

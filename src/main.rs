@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use camera::Camera;
-use cgmath::{Point3, Vector2, Vector3};
+use cgmath::{Vector2, Vector3};
 use vertex_buffer::VertexBuffer;
 use winit::event::*;
 use winit::event_loop::EventLoop;

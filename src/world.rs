@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use cgmath::{Point3, Vector2, Vector3};
+use cgmath::{Vector2, Vector3};
 use noise::utils::{NoiseMapBuilder, PlaneMapBuilder};
 use noise::Perlin;
 use rayon::iter::{ParallelBridge, ParallelIterator};
@@ -26,7 +26,7 @@ impl World {
         })
     }
 
-    pub fn chunks_about<'a>(&'a self, position: Point3<f32>, distance: u32) -> ChunksAbout<'a> {
+    pub fn chunks_about<'a>(&'a self, position: Vector3<f32>, distance: u32) -> ChunksAbout<'a> {
         let x = position.x.floor() as usize / CHUNK_SIZE;
         let y = position.y.floor() as usize / CHUNK_SIZE;
         let z = position.z.floor() as usize / CHUNK_SIZE;
