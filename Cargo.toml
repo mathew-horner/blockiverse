@@ -16,4 +16,4 @@ wgpu = { version = "22.0" }
 winit = { version = "0.29" }
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(benchmarks)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(benchmarks)', 'cfg(debug_render)'] }
