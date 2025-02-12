@@ -6,6 +6,7 @@ use noise::Perlin;
 use rayon::iter::{ParallelBridge, ParallelIterator};
 
 use crate::cube::{cube_at, CUBE_FACES, CUBE_VERTEX_COUNT};
+use crate::cull_faces;
 use crate::vertex_buffer::{Vertex, VertexBuffer};
 
 pub const WORLD_CHUNK_Z_COUNT: usize = 20;
@@ -235,7 +236,8 @@ pub fn load_world(world: &World, device: &wgpu::Device, queue: &wgpu::Queue) -> 
                     (chunk_offset.y * crate::world::CHUNK_SIZE) as f32 + block_offset.y as f32,
                     (chunk_offset.z * crate::world::CHUNK_SIZE) as f32 + block_offset.z as f32,
                 );
-                vertices.extend(cube_at(position, block.shader_color()));
+
+                vertices.extend(cube_at(position, block.shader_color(), cull_faces::NONE));
             }
 
             queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(&vertices));

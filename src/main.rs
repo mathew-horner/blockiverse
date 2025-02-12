@@ -22,6 +22,7 @@ use crate::world::{load_world, perlin_world, World};
 
 mod camera;
 mod cube;
+mod cull_faces;
 mod perf;
 mod player;
 mod util;

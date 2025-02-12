@@ -1,5 +1,6 @@
 use cgmath::Vector3;
 
+use crate::cull_faces::{self, CullFaces};
 use crate::vertex_buffer::Vertex;
 
 const CUBE_FACE_COUNT: usize = 6;
@@ -87,9 +88,19 @@ pub struct CubeFace {
     pub normal: [f32; 3],
 }
 
-pub fn cube_at(offset: Vector3<f32>, color: [f32; 3]) -> Vec<Vertex> {
+pub fn cube_at(offset: Vector3<f32>, color: [f32; 3], cull_faces: CullFaces) -> Vec<Vertex> {
     let mut output = Vec::with_capacity(CUBE_VERTEX_COUNT);
-    for face in CUBE_FACES {
+    for (face, cull_mask) in CUBE_FACES.into_iter().zip([
+        cull_faces::FRONT,
+        cull_faces::BACK,
+        cull_faces::LEFT,
+        cull_faces::RIGHT,
+        cull_faces::TOP,
+        cull_faces::BOTTOM,
+    ]) {
+        if cull_mask & cull_faces > 0 {
+            continue;
+        }
         for vertex in face.vertices {
             output.push(Vertex {
                 position: [offset.x + vertex[0], offset.y + vertex[1], offset.z + vertex[2]],

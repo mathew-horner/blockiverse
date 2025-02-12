@@ -5,6 +5,7 @@ use winit::event::ElementState;
 use winit::keyboard::KeyCode;
 
 use crate::cube::{cube_at, CUBE_VERTEX_COUNT};
+use crate::cull_faces;
 use crate::vertex_buffer::Vertex;
 
 pub struct Player {
@@ -92,7 +93,7 @@ impl Player {
     }
 
     fn write_mesh(&self, queue: &wgpu::Queue) {
-        let vertices = cube_at(self.position, [255.0, 255.0, 255.0]);
+        let vertices = cube_at(self.position, [255.0, 255.0, 255.0], cull_faces::NONE);
         queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&vertices));
     }
 
