@@ -106,7 +106,7 @@ impl World {
             return None;
         }
 
-        self.chunks[chunk_x][chunk_y][chunk_z].data[inner_x][inner_y][inner_z].as_ref()
+        self.chunks[chunk_z][chunk_y][chunk_x].data[inner_z][inner_y][inner_x].as_ref()
     }
 }
 
