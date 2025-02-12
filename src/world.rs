@@ -113,7 +113,7 @@ impl World {
 pub struct ChunksAbout<'a> {
     pub center: &'a Chunk,
     pub chunks: Vec<&'a Chunk>,
-    pub chunk_ids: HashSet<u32>,
+    pub chunk_ids: HashSet<ChunkId>,
 }
 
 impl Default for World {
@@ -140,8 +140,10 @@ impl Default for World {
 
 pub const CHUNK_SIZE: usize = 16;
 
+pub type ChunkId = u32;
+
 pub struct Chunk {
-    pub id: u32,
+    pub id: ChunkId,
     // ~32 KiB
     pub data: [[[Option<Block>; CHUNK_SIZE]; CHUNK_SIZE]; CHUNK_SIZE],
 }
@@ -153,7 +155,7 @@ impl std::fmt::Debug for Chunk {
 }
 
 impl Chunk {
-    fn new(id: u32) -> Self {
+    fn new(id: ChunkId) -> Self {
         Self { id, data: Default::default() }
     }
 

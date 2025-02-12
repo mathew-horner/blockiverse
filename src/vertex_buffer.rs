@@ -1,8 +1,10 @@
+use crate::world::ChunkId;
+
 #[derive(Debug)]
 pub struct VertexBuffer {
     pub buffer: wgpu::Buffer,
     /// Each vertex buffer is tied to exactly one `Chunk`, with this id.
-    pub chunk_id: u32,
+    pub chunk_id: ChunkId,
     /// The number of [`Vertex`] objects that are currently in the buffer.
     pub count: u32,
 }
